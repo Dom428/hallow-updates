@@ -1,0 +1,6 @@
+Name                Id                    Version     Available   Source
+------------------------------------------------------------------------------
+Steam               Valve.Steam           2.10.91.91  2.10.91.92  winget
+Battle.net          Blizzard.BattleNet    Unknown     2.39.0      winget
+NVIDIA App          Nvidia.NvidiaApp      Unknown     11.0.5      winget
+3 upgrades available.

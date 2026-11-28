@@ -1,0 +1,8 @@
+Found 7-Zip [7zip.7zip] Version 25.01
+This application is licensed to you by its owner.
+Microsoft is not responsible for, nor does it grant any licenses to, third-party packages.
+Downloading https://www.7-zip.org/a/7z2501-x64.msi
+  ██████████████████████████████  1.88 MB / 1.88 MB
+Successfully verified installer hash
+Starting package install...
+Successfully installed

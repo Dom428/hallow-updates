@@ -1,0 +1,12 @@
+Found Contoso Studio [Contoso.Studio] Version 5.1.0
+This application is licensed to you by its owner.
+Microsoft is not responsible for, nor does it grant any licenses to, third-party packages.
+Agreements for Contoso Studio [Contoso.Studio] Version 5.1.0
+Version: 5.1.0
+Publisher: Contoso Ltd.
+License: Proprietary
+Agreements:
+  End User License Agreement: https://contoso.example/eula
+  Privacy: https://contoso.example/privacy
+
+Package agreements were not agreed to. Operation cancelled.

@@ -1,0 +1,8 @@
+Found Contoso Driver Kit [Contoso.DriverKit] Version 3.0
+This application is licensed to you by its owner.
+Microsoft is not responsible for, nor does it grant any licenses to, third-party packages.
+Downloading https://contoso.example/dk-3.0.msi
+  ██████████████████████████████  40.0 MB / 40.0 MB
+Successfully verified installer hash
+Starting package install...
+The operation was canceled by the user.

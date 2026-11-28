@@ -1,0 +1,3 @@
+Found Contoso Runtime [Contoso.Runtime] Version 9.0
+Starting package install...
+Restart your PC to finish installation.

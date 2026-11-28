@@ -1,0 +1,5 @@
+# build output
+HallowUpdates.exe
+tests/UpdatesTests.exe
+snaps/
+package/HallowUpdates.exe

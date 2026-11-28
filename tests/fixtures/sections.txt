@@ -1,0 +1,14 @@
+   -    \    |    /   ███████████████▒▒▒▒▒  2.00 MB / 3.00 MB                                          Name                 Id                      Version     Available   Source
+---------------------------------------------------------------------------------
+Git                  Git.Git                 2.56.0.4    2.56.1      winget
+GitHub CLI           GitHub.cli              2.104.0     2.106.0     winget
+Fabrikam Input Core  Fabrikam.Input.Core     4.0.306.0   4.1.315     winget
+3 upgrades available.
+
+The following packages have an upgrade available, but require explicit targeting for upgrade:
+Name                 Id                      Version     Available   Source
+---------------------------------------------------------------------------------
+Discord              Discord.Discord         1.0.9211    1.0.9214    winget
+Docker Desktop       Docker.DockerDesktop    4.40.0      4.49.0      winget
+1 package(s) have version numbers that cannot be determined. Use --include-unknown to see all results.
+2 package(s) have pins that prevent upgrade. Use the 'winget pin' command to view and edit pins. Using the --include-pinned argument may show more results.

@@ -1,0 +1,12 @@
+Name                           Id                             Version         Available      Source
+---------------------------------------------------------------------------------------------------------
+Mozilla Firefox (x64 en-US)    Mozilla.Firefox                144.0.1         145.0          winget
+Microsoft Visual C++ 2015-202… Microsoft.VCRedist.2015+.x64   14.40.33810.0   14.44.35211.0  winget
+Microsoft Edge WebView2 Runti… Microsoft.EdgeWebView2Runtime  141.0.3537.71   142.0.3595.53  winget
+Spotify Music                  9NCBCSZSJRSB                   1.2.74.477.0    1.2.76.298.0   msstore
+7-Zip 24.08 (x64)              7zip.7zip                      24.08           25.01          winget
+Python 3.12.6 (64-bit)         Python.Python.3.12             3.12.6          3.12.10        winget
+Notepad++ (64-bit x64)         Notepad++.Notepad++            8.7             8.8.6          winget
+Lantern Connect                Lantern.Connect                < 175.2.0.13423 175.2.0.13423  winget
+Very Long Application Name Th… Contoso.VeryLongApplicationNa… 1.0             2.0            winget
+9 upgrades available.

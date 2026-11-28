@@ -1,0 +1,8 @@
+Found Discord [Discord.Discord] Version 1.0.9214
+This application is licensed to you by its owner.
+Microsoft is not responsible for, nor does it grant any licenses to, third-party packages.
+Downloading https://dl.discordapp.net/distro/app/stable/win/x64/1.0.9214/DiscordSetup.exe
+  ██████████████████████████████  110 MB / 110 MB
+Successfully verified installer hash
+Starting package install...
+Application is currently running. Exit the application then try again.
