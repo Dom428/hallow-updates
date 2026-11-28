@@ -1,6 +1,9 @@
 # Hallow Updates - roadmap
 
-## 1.0 (this version)
+## 1.1 (this version)
+- A cleaner, calmer look matching Hallow Hub: text tabs, borderless rows and cards, quiet buttons, a slim status bar.
+
+## 1.0
 - winget `upgrade` list parsed by display-cell columns (truncation, unicode, explicit / pinned / unknown sections, footers, errors)
 - Update one / selected / all, one at a time, live progress, pause / cancel between apps, never during a full-screen game
 - Source and package agreements shown to the user - accepted only by the user's click, for that one source / app

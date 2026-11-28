@@ -1,7 +1,7 @@
 // Hallow Updates - the Hallow family link (v1): a named pipe other Hallow apps talk to ("HallowFamily.Updates.<user>"),
 // "HallowUpdates.exe --cmd <line>" for scripts, and status.json for apps that only read. Only this Windows user can open the pipe,
 // never over the network. Nothing private goes OUT over it: counts and states only - never an app name, id, version, file or path.
-//   ping                                  -> ok {"app":"Updates","version":"1.0","look":"dark"}
+//   ping                                  -> ok {"app":"Updates","version":"1.1","look":"dark"}
 //   status                                -> ok <the same JSON as status.json>
 //   open [updates|progress|history|settings]  -> ok (brings the window up on that page; no argument = Updates)
 //   check                                 -> ok (looks for updates now - read only; "error busy updating" / "error winget missing")

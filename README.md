@@ -2,6 +2,12 @@
 
 Every app update in one place, using Windows' own **winget** (App Installer). It's part of the Hallow family: a normal window, with an optional tray mode, light and dark looks with the Hallow accent, the family pipe, `status.json` (counts only), crash reports that stay on this PC, and updates from GitHub that ask first.
 
+## What's new in 1.1
+
+- A cleaner, calmer look matching Hallow Hub: text tabs along the top instead of the sidebar (Settings behind the gear), borderless
+  rows and cards, muted section labels, quiet ghost buttons with one accent action per page (Update selected), and a slim status bar.
+  Same features, settings, pipe commands and status.json.
+
 ## What it does
 
 - **Updates**: every installed app that has an update, read from `winget upgrade`. For each one you see the name, the version you have, the new version, and where it comes from (winget, or the Microsoft Store via `msstore`). The size is shown only when it's known, which is never for winget's table.

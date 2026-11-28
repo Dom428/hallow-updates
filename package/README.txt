@@ -1,4 +1,7 @@
-HALLOW UPDATES 1.0 - every app update in one place, using Windows' own winget
+HALLOW UPDATES 1.1 - every app update in one place, using Windows' own winget
+
+WHAT'S NEW IN 1.1
+- A cleaner, calmer look matching Hallow Hub: text tabs along the top, borderless rows and cards, quiet buttons, a slim status bar.
 
 HOW TO INSTALL
 1. Right-click the zip > Properties > tick "Unblock" > OK
