@@ -56,6 +56,22 @@ namespace HallowUpdates
                     c.S.Ignored.Add(new IgnoreRule { Id = "CinderStudios.Cinders", Name = "Cinder Launcher", Version = "2026.11.23-8717529" });
                     c.WingetVersion = "v1.29.380"; w.Go("settings");
                     Save(w, dir, "settings-" + tag, wide, h); Save(w, dir, "settings-full-" + tag, wide, 0); Done(w);
+                    // v1.2: tray mode with "update while idle" on: the settings, the list (a restart pending), and an idle run's results
+                    Make(false, out c, out w);
+                    c.TrayActive = true; c.S.TrayMode = true; c.S.IdleUpdate = true; w.Go("settings");
+                    Save(w, dir, "settings-idle-" + tag, wide, h); Save(w, dir, "settings-idle-full-" + tag, wide, 0); Done(w);
+                    Make(false, out c, out w);
+                    c.TrayActive = true; c.S.TrayMode = true; c.S.IdleUpdate = true;
+                    foreach (var id in new[] { "Mozilla.Firefox", "7zip.7zip", "Notepad++.Notepad++" })
+                        c.History.Record(c.Updatable.First(p => p.Id == id), new UpdateResult { Outcome = Outcome.Ok, Message = "Updated." }, Demo.Today.AddDays(-7));
+                    c.RestartNeeded = 1; c.RestartSince = Demo.Today; w.Go("updates");
+                    Save(w, dir, "updates-idle-" + tag, wide, h); Done(w);
+                    Make(false, out c, out w);
+                    c.TrayActive = true; c.S.IdleUpdate = true; c.Idle = new FakeIdle { Idle = TimeSpan.FromMinutes(40) };
+                    foreach (var id in new[] { "Mozilla.Firefox", "7zip.7zip", "Notepad++.Notepad++" })
+                        c.History.Record(c.Updatable.First(p => p.Id == id), new UpdateResult { Outcome = Outcome.Ok, Message = "Updated." }, Demo.Today.AddDays(-7));
+                    c.TryIdleUpdate(false, TimeSpan.FromMinutes(40), Demo.Today); w.Go("progress");
+                    Save(w, dir, "idle-results-" + tag, wide, h); Done(w);
                     // no winget on this PC
                     c = new Controller(new Winget(new FakeRunner(), null), new FakeHallow { Present = false }, new FakeGames(), new UpdatesSettings(), true);
                     c.CheckNow(); w = new MainWindow(c); c.Win = w; w.Go("updates");
@@ -73,6 +89,8 @@ namespace HallowUpdates
         {
             c = new Controller(new Winget(Demo.Runner(storeAgreement), "winget.exe"), Demo.Hallow(), new FakeGames(), new UpdatesSettings(), true);
             c.CheckNow(); c.WingetVersion = "v1.29.380";
+            c.Uninstall = Demo.Uninstall(); c.IconLoader = new FakeIconLoader(); c.Sizes = Demo.Sizes(); c.Idle = new FakeIdle();
+            c.ExtrasNow();   // v1.2: made-up icons, sizes and release-notes links
             w = new MainWindow(c); c.Win = w;
         }
         static void Done(MainWindow w) { w.ClosingForQuit = true; w.Close(); }

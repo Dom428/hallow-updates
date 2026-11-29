@@ -2,6 +2,20 @@
 
 Every app update in one place, using Windows' own **winget** (App Installer). It's part of the Hallow family: a normal window, with an optional tray mode, light and dark looks with the Hallow accent, the family pipe, `status.json` (counts only), crash reports that stay on this PC, and updates from GitHub that ask first.
 
+## What's new in 1.2
+
+- **Real app icons** on the rows: each winget app is matched to its own entry in Windows' Uninstall list (read only) and shows
+  that entry's icon. Apps without one keep the letter tile.
+- **Download sizes**, shown only when they're known: Hallow Updates asks `winget show` for the new version's installer link,
+  then asks the download server for the file size only (one HEAD request, nothing is downloaded). A **release notes** button
+  appears on a row when the app's manifest has a link. Settings > Checking can switch both off.
+- **Update while idle** (tray mode, off by default): when nobody has used the PC for 15 minutes, Hallow Updates updates the
+  apps that updated fine here before, one at a time. It never runs during a game, stops as soon as you come back or a game
+  starts, never accepts an agreement, and then shows one summary notification.
+- **JSON from winget** when the installed winget offers `upgrade --output json`; the table reader stays as the fallback.
+- **Restart reminder**: after updates that need a restart, the Updates page and the tray menu say so, and the tray reminds
+  you once a few hours later. Hallow Updates never restarts Windows itself.
+
 ## What's new in 1.1
 
 - A cleaner, calmer look matching Hallow Hub: text tabs along the top instead of the sidebar (Settings behind the gear), borderless
@@ -10,7 +24,7 @@ Every app update in one place, using Windows' own **winget** (App Installer). It
 
 ## What it does
 
-- **Updates**: every installed app that has an update, read from `winget upgrade`. For each one you see the name, the version you have, the new version, and where it comes from (winget, or the Microsoft Store via `msstore`). The size is shown only when it's known, which is never for winget's table.
+- **Updates**: every installed app that has an update, read from `winget upgrade`. For each one you see the name, the version you have, the new version, and where it comes from (winget, or the Microsoft Store via `msstore`). The size is shown only when it's known (see "Sizes, release notes and icons" below).
   - Apps that winget keeps for *explicit targeting* are marked "Explicit". They can be ticked, but "Update all" leaves them out, the same as `winget upgrade --all` does.
   - Apps whose installed version winget can't read are shown only when **Include unknown versions** is on.
   - Pinned apps (`winget pin`) are counted and left alone.
@@ -29,7 +43,14 @@ Every app update in one place, using Windows' own **winget** (App Installer). It
 - **History**: every update done, with the versions and the result (`%LOCALAPPDATA%\HallowUpdates\history.json`, newest 500).
 - **Tray mode** is optional and off by default. You turn it on with `--tray` or with Settings > "Keep running in the tray". In tray mode Hallow Updates:
   - checks once a day, and never while a game runs;
-  - shows one quiet notification when updates are available, and doesn't repeat it for the same set of updates.
+  - shows one quiet notification when updates are available, and doesn't repeat it for the same set of updates;
+  - after updates that need a restart, shows "Restart Windows to finish" in its menu and reminds you once, 4 hours later
+    (never during a game);
+  - can **update while idle** (Settings > Tray, off by default). This works only in tray mode. It starts only when nobody
+    has used the PC for 15 minutes and no game is running, at most once an hour. It takes only winget apps whose last update
+    here was "Updated": no Hallow apps, no explicit-targeting apps, no unknown versions, and none whose last try failed or
+    needed a restart. Before each app it checks again, so a game starting or you coming back leaves the rest for later. It
+    never accepts an agreement. When it's done, one notification sums it up ("While you were away: 2 of 3 apps updated").
 
 ### If winget is missing
 
@@ -45,9 +66,21 @@ The Updates page explains that winget comes with **App Installer** from the Micr
 - **Never while a game runs.** A game counts as running when Windows reports a full-screen app (SHQueryUserNotificationState), or when a program runs from a game library (Steam libraries, XboxGames, Epic, Riot, EA, Ubisoft, `<drive>:\Games`). This is the same rule Hallow Display and Mixer use.
 - Every process call goes through `IProcessRunner`. Tests, test mode and `--snap` use fakes, and the real runner refuses to run in test mode.
 
+## Sizes, release notes and icons
+
+- **Sizes and release notes** (`src\Details.cs`, on by default, Settings > Checking):
+  - For each winget-source app, Hallow Updates runs `winget show --id <id> --exact --source <source> --version <new> --disable-interactivity` (read only).
+  - From that output it reads `Installer Url` and `Release Notes Url`.
+  - It sends one HTTPS `HEAD` request to the installer URL and uses its `Content-Length`. A web page (`text/html`), an error or no length means no size is shown.
+  - Each app version is asked about once per run. Microsoft Store apps, Hallow apps and ids winget cut short are left out.
+- **Icons** (`src\AppIcons.cs`):
+  - Hallow Updates reads `DisplayName`, `DisplayIcon` and `DisplayVersion` from `HKLM` / `HKCU \SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall` (64- and 32-bit views). It only reads them.
+  - A row matches an entry by its exact name, then by the name without versions, architecture and brackets, then (for a name winget cut short) by its prefix. When several entries match, the installed version decides. If it's still unclear, no icon is used.
+  - The icon is taken from the `.ico` file, or by index from the `.exe` / `.dll`. Nothing is run.
+
 ## How winget's output is read
 
-winget has no JSON output for `upgrade`, so Hallow Updates parses the table (`src\Winget.cs`):
+When the installed winget lists `--output json` for `upgrade` in `winget upgrade --help` (asked once, read only), the list is read from `winget upgrade --output json`. If that output isn't readable JSON, JSON is switched off for the rest of the run. Source agreements and errors always go through the table path below. Older wingets have no JSON output for `upgrade`, so Hallow Updates parses the table (`src\Winget.cs`):
 
 - Columns are found from the header's start positions in **display cells**. CJK and fullwidth characters count as two cells, just as winget counts them.
 - Spinner frames, `\r` progress bars, backspaces and VT escape codes are removed first.
@@ -82,7 +115,7 @@ The pipe is `\\.\pipe\HallowFamily.Updates.<user>`. Only this Windows user can o
 | `menu` / `invoke <id>` | Hallow Hub's menu: updates, progress, history, check, settings |
 | `quit` | `ok`, or `error busy updating` while updates are being installed |
 
-`%APPDATA%\HallowUpdates\status.json` has these fields: `app`, `version`, `updated`, `running`, `wingetFound`, `updatesAvailable`, `wingetUpdates`, `storeUpdates`, `hallowUpdates`, `explicitTargeting`, `ignored`, `ignoreRules`, `unknownVersionHidden`, `pinned`, `agreementsNeeded`, `checking`, `lastCheck`, `updating`, `queued`, `doneThisRun`, `failedThisRun`, `paused`, `waitingForGame`, `gameRunning`, `historyEntries`, `trayMode`, `look`, `lastCrash`.
+`%APPDATA%\HallowUpdates\status.json` has these fields: `app`, `version`, `updated`, `running`, `wingetFound`, `updatesAvailable`, `wingetUpdates`, `storeUpdates`, `hallowUpdates`, `explicitTargeting`, `ignored`, `ignoreRules`, `unknownVersionHidden`, `pinned`, `agreementsNeeded`, `checking`, `lastCheck`, `updating`, `queued`, `doneThisRun`, `failedThisRun`, `paused`, `waitingForGame`, `gameRunning`, `historyEntries`, `trayMode`, `idleUpdate`, `updatingWhileIdle`, `restartNeeded` (1.2), `look`, `lastCrash`.
 
 ## What Hallow Hub and Hallow Setup need
 
@@ -107,11 +140,11 @@ The pipe is `\\.\pipe\HallowFamily.Updates.<user>`. Only this Windows user can o
 
 ```
 .\build.ps1 -Tests        # HallowUpdates.exe + tests\UpdatesTests.exe (csc from .NET Framework 4.8, nothing to install)
-.\tests\UpdatesTests.exe  # 139 tests, all on fakes - winget is never started
+.\tests\UpdatesTests.exe  # 247 tests, all on fakes - winget, the registry's Uninstall keys and the network are never used
 .\HallowUpdates.exe --snap snaps
 ```
 
-- **Test mode**: set `HALLOW_UPDATES_TESTDIR=<folder>`. All data then goes there, and only the fake winget, fake Hallow Setup and fake game check are used. Put an empty file named `store-agreement` in that folder to see the agreement flow.
+- **Test mode**: set `HALLOW_UPDATES_TESTDIR=<folder>`. All data then goes there, and only fakes are used: winget, Hallow Setup, the game check, the Uninstall list, the icons, the size request and the idle check. The real registry reader and size request refuse to run in test mode. Put an empty file named `store-agreement` in that folder to see the agreement flow.
 - **Fixtures** are in `tests\fixtures`. One is a real read-only `winget upgrade --source winget` (winget 1.29) with app names and versions only. The others are hand-made; `tools\make-fixtures.ps1` writes the table ones.
 - **Icons** come from `tools\gen-icons.ps1`, which copies Font Awesome data from the sibling Hallow repos. `tools\make-icon.ps1` draws `src\hallow.ico`.
 - **Package**: `package\` holds `INSTALL.bat` / `Install.ps1` (per user, no admin), `Uninstall.ps1`, `README.txt`, and the exe once it is built and copied there.

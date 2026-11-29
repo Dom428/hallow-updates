@@ -88,10 +88,58 @@ namespace HallowUpdates
             "One or more of the source agreements were not agreed to. Operation cancelled. Please accept the source agreements or remove the corresponding sources.\r\n";
         public const string OkText = "Found {0} [{1}] Version {2}\r\nThis application is licensed to you by its owner.\r\nDownloading https://example.invalid/setup.exe\r\n  ██████████  12.0 MB / 12.0 MB\r\nSuccessfully verified installer hash\r\nStarting package install...\r\nSuccessfully installed\r\n";
 
+        // v1.2: "winget show" for one made-up manifest (installer URL on example.invalid, an optional release-notes link)
+        public static string ShowText(string name, string id, string version, string installerUrl, string notesUrl)
+        {
+            var sb = new StringBuilder();
+            sb.Append("Found " + name + " [" + id + "]\r\nVersion: " + version + "\r\nPublisher: Demo Publisher\r\nDescription: A made-up app for tests and snapshots.\r\n");
+            if (notesUrl != null) sb.Append("Release Notes Url: " + notesUrl + "\r\n");
+            sb.Append("Installer:\r\n  Installer Type: exe\r\n");
+            if (installerUrl != null) sb.Append("  Installer Url: " + installerUrl + "\r\n  Installer SHA256: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\r\n");
+            return sb.ToString();
+        }
+        const string Dl = "https://downloads.example.invalid/";
+        // made-up Uninstall entries for the demo apps (no real registry is read); Lantern's icon file is "missing", Discord has none
+        public static FakeUninstall Uninstall()
+        {
+            var u = new FakeUninstall();
+            Action<string, string, string> add = (n, icon, v) => u.List.Add(new UninstallEntry { DisplayName = n, DisplayIcon = icon, DisplayVersion = v, KeyName = n });
+            add("Mozilla Firefox (x64 en-US)", @"C:\Program Files\Mozilla Firefox\firefox.exe,0", "144.0.1");
+            add("Microsoft Visual C++ 2015-2022 Redistributable (x64) - 14.40.33810", @"C:\ProgramData\Package Cache\{demo}\VC_redist.x64.exe,0", "14.40.33810.0");
+            add("7-Zip 24.08 (x64)", @"C:\Program Files\7-Zip\7zFM.exe", "24.08");
+            add("Python 3.12.6 (64-bit)", @"C:\Program Files\Python312\python.exe,0", "3.12.6");
+            add("Python 3.11.9 (64-bit)", @"C:\Program Files\Python311\python.exe,0", "3.11.9");
+            add("Cinder Launcher", @"""C:\Program Files\Cinder\cinder.ico""", "2026.01.13-e6eb932");
+            add("Notepad++ (64-bit x64)", @"""C:\Program Files\Notepad++\notepad++.exe""", "8.7");
+            add("Lantern Connect", @"C:\Program Files\Lantern\missing.ico", "175.2.0.13423");
+            return u;
+        }
+        public static FakeSizeProbe Sizes()
+        {
+            var s = new FakeSizeProbe();
+            s.Sizes[Dl + "firefox-145.0.exe"] = 74L * 1024 * 1024 + 300 * 1024;
+            s.Sizes[Dl + "vc_redist-14.44.exe"] = 25L * 1024 * 1024 + 200 * 1024;
+            s.Sizes[Dl + "7z2501-x64.exe"] = 1638L * 1024;
+            s.Sizes[Dl + "python-3.12.10-amd64.exe"] = 26L * 1024 * 1024 + 600 * 1024;
+            s.Sizes[Dl + "npp.8.8.6.Installer.x64.exe"] = 6L * 1024 * 1024 + 300 * 1024;
+            return s;   // Cinder's installer URL gives no size: none is shown
+        }
+        static void DemoShows(FakeRunner f)
+        {
+            f.On("show --id \"Mozilla.Firefox\"", 0, ShowText("Mozilla Firefox", "Mozilla.Firefox", "145.0", Dl + "firefox-145.0.exe", "https://notes.example.invalid/firefox/145.0"));
+            f.On("show --id \"Microsoft.VCRedist.2015+.x64\"", 0, ShowText("Microsoft Visual C++ 2015-2022 Redistributable", "Microsoft.VCRedist.2015+.x64", "14.44.35211.0", Dl + "vc_redist-14.44.exe", null));
+            f.On("show --id \"7zip.7zip\"", 0, ShowText("7-Zip", "7zip.7zip", "25.01", Dl + "7z2501-x64.exe", "https://notes.example.invalid/7zip/25.01"));
+            f.On("show --id \"Python.Python.3.12\"", 0, ShowText("Python 3.12", "Python.Python.3.12", "3.12.10", Dl + "python-3.12.10-amd64.exe", "https://notes.example.invalid/python/3.12.10"));
+            f.On("show --id \"Notepad++.Notepad++\"", 0, ShowText("Notepad++", "Notepad++.Notepad++", "8.8.6", Dl + "npp.8.8.6.Installer.x64.exe", "https://notes.example.invalid/notepad-plus-plus/8.8.6"));
+            f.On("show --id \"CinderStudios.Cinders\"", 0, ShowText("Cinder Launcher", "CinderStudios.Cinders", "2026.11.23-8717529", Dl + "cinder-setup.exe", null));
+            f.On("show --id", WingetCodes.NoApplicationsFound, "No package found matching input criteria.\r\n");
+        }
+
         // the demo PC: everything listed, upgrades succeed except a few telling cases
         public static FakeRunner Runner(bool storeAgreementNeeded)
         {
             var f = new FakeRunner();
+            DemoShows(f);   // first: "show ... --version" must not hit the "--version" rule below
             f.On("--version", 0, "v1.29.380\r\n");
             if (storeAgreementNeeded)
             {

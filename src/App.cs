@@ -4,6 +4,7 @@
 //   HallowUpdates.exe                    the window (a second start brings the first one up)
 //   HallowUpdates.exe --tray             tray mode for this run: no window at start, a daily check (never during a game), one quiet
 //                                        notification when updates are available. Off by default; Hallow Setup can start it with Windows.
+//                                        v1.2: optional "update while idle" (off by default) and a restart reminder.
 //   HallowUpdates.exe --cmd <line>       a family-pipe command (ping / status / open / check / menu / invoke / quit)
 //   HallowUpdates.exe --snap <folder>    PNGs of every page, dark and light, from a made-up PC (fake winget - nothing is run)
 // Never elevates by itself, never accepts an agreement by itself, never updates while a full-screen game runs.
@@ -24,14 +25,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Updates")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("Every app update in one place, using Windows' own winget")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace HallowUpdates
 {
     public static class Program
     {
-        public const string Version = "1.1";
+        public const string Version = "1.2";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -64,11 +65,16 @@ namespace HallowUpdates
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; LoadTheme(app);
             app.DispatcherUnhandledException += (s, e) => { Crash.Write(e.Exception, "window"); e.Handled = true; Environment.Exit(1); };
             Controller c;
-            if (Paths.TestMode) c = new Controller(new Winget(Demo.Runner(File.Exists(Path.Combine(Paths.TestDir, "store-agreement"))), "winget.exe"), Demo.Hallow(), new FakeGames(), startS, false);
+            if (Paths.TestMode)
+            {
+                c = new Controller(new Winget(Demo.Runner(File.Exists(Path.Combine(Paths.TestDir, "store-agreement"))), "winget.exe"), Demo.Hallow(), new FakeGames(), startS, false);
+                c.Uninstall = Demo.Uninstall(); c.IconLoader = new FakeIconLoader(); c.Sizes = Demo.Sizes(); c.Idle = new FakeIdle();
+            }
             else
             {
                 var runner = new RealRunner();
                 c = new Controller(new Winget(runner, Winget.Find()), new RealHallowSource(runner, HallowApps.FindSetup()), new RealGames(), startS, false);
+                c.Uninstall = new RealUninstall(); c.IconLoader = new RealIconLoader(); c.Sizes = new RealSizeProbe(); c.Idle = new RealIdle();
             }
             c.Start(tray || startS.TrayMode, !tray);
             app.Run();
@@ -145,7 +151,8 @@ namespace HallowUpdates
             if (tray) { TrayActive = true; TrayIcon = new Tray(this); }
             var look = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) }; look.Tick += (s, e) => ApplyLook(false); look.Start();
             var game = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) }; game.Tick += (s, e) => PollGame(); game.Start();
-            var daily = new DispatcherTimer { Interval = TimeSpan.FromMinutes(10) }; daily.Tick += (s, e) => DailyTick(); daily.Start();
+            var daily = new DispatcherTimer { Interval = TimeSpan.FromMinutes(10) }; daily.Tick += (s, e) => { DailyTick(); RestartTick(); }; daily.Start();
+            var idle = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) }; idle.Tick += (s, e) => IdleTick(); idle.Start();
             ShowCrashNotice();
             new Thread(() => { var v = W.VersionText(); ui.BeginInvoke(new Action(() => { WingetVersion = v; Fire(); })); }) { IsBackground = true }.Start();
             if (showWindow) Check(false, null); else DailyTick();
@@ -187,13 +194,16 @@ namespace HallowUpdates
             new Thread(() =>
             {
                 ListResult r = null; List<Pkg> h = null; string herr = null; bool hasked = false;
+                try { if (W.JsonSupport == null) W.DetectJson(); } catch { }
                 try { r = W.List(S.IncludeUnknown); if (r.Items.Any(p => p.IdCut)) W.ResolveCutIds(r.Items); } catch (Exception e) { r = new ListResult { Error = "The check didn't finish: " + Crash.NoPaths(e.Message) }; }
                 try { if (S.ShowHallowApps && Hallow != null && Hallow.Available) { hasked = true; h = HallowApps.FromSetupJson(Hallow.ListJson(), out herr); } } catch { herr = "Hallow Setup didn't answer."; }
                 ui.BeginInvoke(new Action(() =>
                 {
                     Checking = false; Last = r; LastCheck = DateTime.Now; HallowChecked = hasked; HallowItems = h ?? new List<Pkg>(); HallowError = herr;
                     if (!quiet && r.Error != null) Message = null;
+                    ApplyDetails(r.Items);
                     Fire(); if (done != null) done();
+                    StartExtras(r.Items.ToList());
                 }));
             }) { IsBackground = true, Name = "check" }.Start();
         }
@@ -202,6 +212,68 @@ namespace HallowUpdates
             Last = W.List(S.IncludeUnknown); LastCheck = SnapMode ? Demo.Today : DateTime.Now;
             if (S.ShowHallowApps && Hallow != null && Hallow.Available) { HallowChecked = true; HallowItems = HallowApps.FromSetupJson(Hallow.ListJson(), out HallowError); } else { HallowChecked = false; HallowItems = new List<Pkg>(); }
         }
+        // ================================================================ v1.2: icons, download sizes, release notes (all read only)
+        public IUninstallSource Uninstall; public IIconLoader IconLoader; public ISizeProbe Sizes; public IIdleCheck Idle;
+        readonly Dictionary<string, ImageSource> icons = new Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);      // app key -> icon
+        readonly Dictionary<string, ImageSource> iconFiles = new Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);  // "path|index" -> icon or null
+        readonly Dictionary<string, PkgDetails> details = new Dictionary<string, PkgDetails>(StringComparer.OrdinalIgnoreCase);      // "id|new version"
+        public ImageSource IconFor(Pkg p) { ImageSource i; lock (icons) return p != null && icons.TryGetValue(p.Key, out i) ? i : null; }
+        public PkgDetails DetailsFor(Pkg p) { PkgDetails d; lock (details) return p != null && details.TryGetValue(DetailsParse.Key(p), out d) ? d : null; }
+        // each listed app -> its Uninstall entry -> its DisplayIcon (a worker thread in the app; directly in tests and --snap)
+        public int LoadIcons(List<Pkg> pkgs)
+        {
+            if (Uninstall == null || IconLoader == null || pkgs == null) return 0;
+            List<UninstallEntry> entries; try { entries = Uninstall.Entries(); } catch { return 0; }
+            int n = 0;
+            foreach (var p in pkgs)
+            {
+                if (p.IsHallow || exiting) continue;
+                var e = AppIcons.Match(p, entries); if (e == null) continue;
+                int idx; var path = AppIcons.ParseDisplayIcon(e.DisplayIcon, out idx); if (path == null) continue;
+                var k = path + "|" + idx; ImageSource img; bool have;
+                lock (iconFiles) have = iconFiles.TryGetValue(k, out img);
+                if (!have) { try { img = IconLoader.Load(path, idx, AppIcons.Size); } catch { img = null; } lock (iconFiles) iconFiles[k] = img; }
+                if (img != null) { lock (icons) icons[p.Key] = img; n++; }
+            }
+            return n;
+        }
+        // "winget show" (read only) for each winget-source app, then one HEAD request for its installer's size. Asked once per app version.
+        public int FetchDetails(List<Pkg> pkgs, Action<Pkg> each)
+        {
+            if (!S.ShowDetails || pkgs == null) return 0;
+            int n = 0;
+            foreach (var p in pkgs.Where(DetailsParse.Wanted))
+            {
+                if (exiting) break;
+                var key = DetailsParse.Key(p);
+                lock (details) if (details.ContainsKey(key)) continue;
+                PkgDetails d = null; try { d = W.Show(p); } catch { }
+                if (d == null) d = new PkgDetails();
+                if (d.InstallerUrl != null && Sizes != null) { try { d.SizeBytes = Sizes.Size(d.InstallerUrl); } catch { d.SizeBytes = -1; } }
+                lock (details) details[key] = d;
+                n++; if (each != null) each(p);
+            }
+            return n;
+        }
+        public void ApplyDetails(IEnumerable<Pkg> pkgs)
+        {
+            if (pkgs == null) return;
+            foreach (var p in pkgs) { var d = S.ShowDetails ? DetailsFor(p) : null; p.SizeBytes = d == null ? -1 : d.SizeBytes; p.ReleaseNotesUrl = d == null ? null : d.ReleaseNotesUrl; }
+        }
+        // --snap and tests: icons and details straight away
+        public void ExtrasNow() { var list = Last == null ? new List<Pkg>() : Last.Items; LoadIcons(list); FetchDetails(list, null); ApplyDetails(list); }
+        void StartExtras(List<Pkg> pkgs)
+        {
+            if (SnapMode || pkgs.Count == 0) return;
+            var t = new Thread(() =>
+            {
+                try { if (LoadIcons(pkgs) > 0) ui.BeginInvoke(new Action(Fire)); } catch { }
+                try { FetchDetails(pkgs, p => ui.BeginInvoke(new Action(() => { if (Last != null) ApplyDetails(Last.Items); Fire(); }))); } catch { }
+            }) { IsBackground = true, Name = "icons and sizes" };
+            t.SetApartmentState(ApartmentState.STA);   // icons are made into WPF bitmaps here (frozen, then handed to the window)
+            t.Start();
+        }
+
         // the USER clicked "Accept" for this one source (the only place --accept-source-agreements is ever used), then a fresh check
         public void AcceptSource(string source, Action done)
         {
@@ -243,9 +315,105 @@ namespace HallowUpdates
             var done = new HashSet<string>(q.Items.Where(i => i.Result != null && i.Result.Good).Select(i => i.P.Key), StringComparer.OrdinalIgnoreCase);
             if (Last != null) Last.Items.RemoveAll(p => done.Contains(p.Key));
             HallowItems.RemoveAll(p => done.Contains(p.Key));
-            if (TrayActive && (Win == null || !Win.IsVisible) && TrayIcon != null && q.Items.Count > 0)
-                TrayIcon.Notify(q.Ok + " of " + q.Items.Count + " updated" + (q.Bad > 0 ? " - " + q.Bad + " need a look." : "."));
+            // v1.2: updates that asked for a restart - remembered until Hallow Updates stops (a restart ends it too), reminded once in the tray
+            var rs = q.Items.Count(i => i.Result != null && i.Result.Outcome == Outcome.OkRestart);
+            if (rs > 0) { RestartNeeded += rs; RestartSince = SnapMode ? Demo.Today : DateTime.Now; restartReminded = false; RestartHidden = false; if (TrayIcon != null) TrayIcon.SetRestart(RestartNeeded); }
+            if (q.Idle)
+            {
+                var text = IdleSummary(q);
+                if (TrayIcon != null && text != null) TrayIcon.Notify(text);
+            }
+            else if (TrayActive && (Win == null || !Win.IsVisible) && TrayIcon != null && q.Items.Count > 0)
+                TrayIcon.Notify(q.Ok + " of " + q.Items.Count + " updated" + (q.Bad > 0 ? " - " + q.Bad + " need a look." : ".") + (rs > 0 ? " Restart Windows to finish." : ""));
             Fire();
+        }
+
+        // ================================================================ v1.2: restart reminder
+        public int RestartNeeded; public DateTime? RestartSince; public bool RestartHidden; bool restartReminded;
+        public const double RestartRemindHours = 4;
+        public static string RestartText(int n) { return "Restart Windows to finish " + (n == 1 ? "1 update." : n + " updates."); }
+        public static bool RestartReminderDue(DateTime? since, bool reminded, DateTime now) { return since.HasValue && !reminded && (now - since.Value).TotalHours >= RestartRemindHours; }
+        // one reminder, a few hours after updates asked for a restart (never during a game; Hallow Updates never restarts Windows itself)
+        public string RestartTick() { return RestartTick(DateTime.Now); }
+        public string RestartTick(DateTime now)
+        {
+            if (!TrayActive || RestartNeeded == 0 || GameNow || Busy || !RestartReminderDue(RestartSince, restartReminded, now)) return null;
+            restartReminded = true; var t = RestartText(RestartNeeded) + " Hallow Updates never restarts it for you.";
+            if (TrayIcon != null) TrayIcon.Notify(t);
+            return t;
+        }
+
+        // ================================================================ v1.2: update while idle (tray mode, off by default)
+        // Only when nobody has touched the PC for IdleMinutes, never during a game (checked again before every app - a game or the user
+        // coming back stops the rest), only apps whose last update here went fine, one at a time, at most once an hour, never an
+        // agreement, then one summary notification.
+        public const int IdleMinutes = 15;
+        public static bool LastWentFine(Pkg p, HistoryStore h)
+        {
+            var e = h == null ? null : h.Entries.FirstOrDefault(x => string.Equals(x.Id, p.Key, StringComparison.OrdinalIgnoreCase));   // newest first
+            return e != null && e.Outcome == Outcome.Ok.ToString();
+        }
+        // winget apps (not Hallow apps, not explicit-targeting, not unknown versions, a full id) whose last update here was "Updated"
+        public static List<Pkg> IdleCandidates(IEnumerable<Pkg> updatable, HistoryStore h)
+        {
+            return updatable.Where(p => !p.IsHallow && CanUpdate(p) && p.Section == Section.Normal && !p.UnknownVersion && LastWentFine(p, h)).ToList();
+        }
+        public List<Pkg> IdleNow { get { return IdleCandidates(Updatable, History); } }
+        // why it shouldn't start now (null = it may)
+        public string IdleBlock(bool game, TimeSpan idle, DateTime now)
+        {
+            if (!S.IdleUpdate) return "off";
+            if (!TrayActive) return "not in tray mode";
+            if (Busy || Checking) return "busy";
+            if (game) return "a game is running";
+            if (idle < TimeSpan.FromMinutes(IdleMinutes)) return "the PC is in use";
+            DateTime last; if (DateTime.TryParse(S.LastIdleRun, out last) && (now - last).TotalMinutes < 60 && now >= last) return "ran less than an hour ago";
+            if (Last == null || Last.Error != null || WingetMissing) return "no list yet";
+            if (IdleNow.Count == 0) return "nothing that updated fine before";
+            return null;
+        }
+        public string TryIdleUpdate(bool game, TimeSpan idle, DateTime now)
+        {
+            var why = IdleBlock(game, idle, now); if (why != null) return why;
+            S.LastIdleRun = now.ToString("s"); S.Save();
+            Queue = MakeQueue(IdleNow.Select(p => new QueueItem { P = p }));
+            Queue.Idle = true;
+            Queue.StopBefore = () =>
+            {
+                bool g; try { g = Games.Running(); } catch { g = true; }
+                if (g) return "a game started";
+                var i = Idle == null ? TimeSpan.Zero : Idle.IdleFor();
+                return i < TimeSpan.FromMinutes(IdleMinutes) ? "you came back" : null;
+            };
+            if (SnapMode) Queue.RunSync(); else Queue.Start();
+            Fire(); return null;
+        }
+        public static string IdleSummary(UpdateQueue q)
+        {
+            int ran = q.Items.Count(i => i.Result != null && i.Result.Outcome != Outcome.Skipped && i.Result.Outcome != Outcome.Cancelled);
+            if (ran == 0) return null;
+            var t = "While you were away: " + q.Ok + " of " + Fmt.Count(ran, "app") + " updated";
+            if (q.Bad > 0) t += " - " + q.Bad + " need" + (q.Bad == 1 ? "s" : "") + " a look";
+            var left = q.Items.Count(i => i.Result != null && i.Result.Outcome == Outcome.Skipped);
+            if (left > 0) t += " (" + left + " left for later: " + q.StoppedBecause + ")";
+            t += ".";
+            if (q.Items.Any(i => i.Result != null && i.Result.Outcome == Outcome.OkRestart)) t += " Restart Windows to finish.";
+            return t;
+        }
+        void IdleTick()
+        {
+            if (!TrayActive || !S.IdleUpdate || Busy || Checking || SnapMode || Idle == null) return;
+            new Thread(() =>
+            {
+                bool game; try { game = Games.Running(); } catch { game = true; }
+                TimeSpan idle; try { idle = Idle.IdleFor(); } catch { idle = TimeSpan.Zero; }
+                ui.BeginInvoke(new Action(() =>
+                {
+                    // a list older than a day: look again first (read only); the next tick decides
+                    if (!game && idle >= TimeSpan.FromMinutes(IdleMinutes) && (!LastCheck.HasValue || (DateTime.Now - LastCheck.Value).TotalHours > 24)) { Check(true, null); return; }
+                    TryIdleUpdate(game, idle, DateTime.Now);
+                }));
+            }) { IsBackground = true }.Start();
         }
         public void Pause() { if (Queue != null) { Queue.PauseRequested = true; Fire(); } }
         public void Resume() { if (Queue != null) { Queue.PauseRequested = false; Fire(); } }
@@ -363,6 +531,7 @@ namespace HallowUpdates
                 { "updating", Busy }, { "queued", q == null ? 0 : q.Left }, { "doneThisRun", q == null ? 0 : q.Ok }, { "failedThisRun", q == null ? 0 : q.Bad },
                 { "paused", q != null && q.Paused }, { "waitingForGame", q != null && q.WaitingForGame }, { "gameRunning", GameNow },
                 { "historyEntries", History.Entries.Count }, { "trayMode", TrayActive },
+                { "idleUpdate", S.IdleUpdate }, { "updatingWhileIdle", Busy && q.Idle }, { "restartNeeded", RestartNeeded },
                 { "look", Look.IsLight ? "light" : "dark" }, { "lastCrash", Crash.Last().HasValue ? Family.Time(Crash.Last().Value) : null } });
         }
         public void WriteStatus(bool force)

@@ -1,6 +1,14 @@
 # Hallow Updates - roadmap
 
-## 1.1 (this version)
+## 1.2 (this version)
+- Real app icons for winget rows (matched to the same app's Uninstall-key DisplayIcon; letter tile otherwise)
+- Download sizes where winget can tell (`winget show` installer URL + one HEAD request), shown only when known
+- Per-app notes: a release-notes link from `winget show` when the manifest has one
+- "Update while idle" in tray mode (off by default; never during a game; only apps that updated fine before; one at a time; one summary notification)
+- `winget upgrade --output json` when the installed winget offers it - the table parser stays the fallback
+- A "restart needed" reminder in the tray after updates that ask for it
+
+## 1.1
 - A cleaner, calmer look matching Hallow Hub: text tabs, borderless rows and cards, quiet buttons, a slim status bar.
 
 ## 1.0
@@ -16,9 +24,5 @@
 ## Next
 - Hallow Setup: "Start Hallow Updates in the tray with Windows" (HKCU Run `--tray`) and Updates in its catalogue
 - Hallow Hub: an Updates tile (updatesAvailable, updating / waiting for a game / agreements needed) and a "Check now" action
-- Download sizes where winget can tell (`winget show` installer URL + HEAD request), shown only when known
-- Real app icons for winget rows (match the Uninstall-key DisplayIcon of the same app)
-- "Update while idle" option in tray mode (still never during a game; only apps that updated fine before)
-- `winget upgrade --output json` when winget ships it for `upgrade` - keep the table parser as the fallback
-- Per-app notes: release-notes link from `winget show` when the manifest has one
-- A "restart needed" reminder in the tray after updates that ask for it
+- Icons for Microsoft Store rows (they have no Uninstall entry - the package's own logo)
+- Check the JSON reader against winget's real `upgrade --output json` once it ships, and adjust the key names if needed

@@ -21,7 +21,7 @@ namespace HallowUpdates
             { "Updating...", "spinner" }, { "Crash reports", "folder-open" }, { "Check again", "arrows-rotate" }, { "Check now", "arrows-rotate" }, { "Pause", "pause" }, { "Resume", "play" },
             { "Cancel the rest", "circle-stop" }, { "Back to updates", "chevron-right" }, { "Try again", "rotate-left" }, { "Stop ignoring", "eye" }, { "Not now", "xmark" },
             { "Open the Microsoft Store", "arrow-up-right-from-square" }, { "Open Hallow Setup", "arrow-up-right-from-square" }, { "Select all", "square-check" }, { "Select none", "xmark" },
-            { "Read the agreements", "file-lines" }, { "Done", "check" }, { "↷", "forward" }, { "⊘", "eye-slash" }, { "Show progress", "list" }, { "Checking...", "spinner" },
+            { "Read the agreements", "file-lines" }, { "Done", "check" }, { "↷", "forward" }, { "⊘", "eye-slash" }, { "≡", "file-lines" }, { "Show progress", "list" }, { "Checking...", "spinner" },
         };
         static readonly string[][] Prefixes = { new[] { "Update", "download" }, new[] { "Accept", "check" }, new[] { "Open ", "arrow-up-right-from-square" } };
         public static string ForLabel(string label)

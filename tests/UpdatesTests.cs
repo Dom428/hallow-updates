@@ -59,6 +59,18 @@ namespace HallowUpdates.Tests
                 DailyCheck();
                 PipeAndStatus();
                 UiSmoke();
+                IconParsing();
+                IconMatching();
+                IconLoading();
+                DetailsShow();
+                DetailsController();
+                JsonDetect();
+                JsonParse();
+                JsonFallback();
+                IdleRules();
+                IdleRun();
+                RestartReminder();
+                NewSettingsAndUi();
             }
             catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }
             Family.Stopping = true;
@@ -480,6 +492,324 @@ namespace HallowUpdates.Tests
             Ok(true, "every page builds (dark)");
             Look.IsLight = true; Program.LoadTheme(Application.Current); foreach (var page in new[] { "updates", "history", "settings", "progress" }) w.Go(page); Look.IsLight = false; Program.LoadTheme(Application.Current);
             Ok(true, "every page builds (light)");
+            w.ClosingForQuit = true; w.Close();
+        }
+
+        // ================================================================ v1.2
+        static IEnumerable<DependencyObject> Tree(DependencyObject d)
+        {
+            yield return d;
+            foreach (var c in LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>()) foreach (var x in Tree(c)) yield return x;
+        }
+        static string Texts(Window w) { return string.Join("\n", Tree(w).OfType<System.Windows.Controls.TextBlock>().Select(t => t.Text)); }
+        static Controller Demo12(bool store, UpdatesSettings s)
+        {
+            var c = new Controller(new Winget(Demo.Runner(store), "winget.exe"), new FakeHallow { Present = false }, new FakeGames(), s ?? new UpdatesSettings(), true);
+            c.Uninstall = Demo.Uninstall(); c.IconLoader = new FakeIconLoader(); c.Sizes = Demo.Sizes(); c.Idle = new FakeIdle();
+            c.CheckNow();
+            return c;
+        }
+        static Pkg P(string name, string id, string ver) { return new Pkg { Name = name, Id = id, Version = ver, Available = "99", Source = "winget" }; }
+
+        static void IconParsing()
+        {
+            int i;
+            Ok(AppIcons.ParseDisplayIcon("\"C:\\Program Files\\Demo\\demo.exe\",0", out i) == "C:\\Program Files\\Demo\\demo.exe" && i == 0, "DisplayIcon: quoted path with an index");
+            Ok(AppIcons.ParseDisplayIcon("C:\\Program Files\\Demo\\demo.exe,3", out i) == "C:\\Program Files\\Demo\\demo.exe" && i == 3, "DisplayIcon: unquoted path, index 3");
+            Ok(AppIcons.ParseDisplayIcon("C:\\Demo\\res.dll,-101", out i) == "C:\\Demo\\res.dll" && i == -101, "DisplayIcon: a negative resource id");
+            Ok(AppIcons.ParseDisplayIcon("C:\\Demo Apps\\demo.ico", out i) == "C:\\Demo Apps\\demo.ico" && i == 0, "DisplayIcon: an .ico with spaces, no index");
+            Environment.SetEnvironmentVariable("HALLOW_TEST_ICONS", "C:\\IconRoot");
+            Ok(AppIcons.ParseDisplayIcon("%HALLOW_TEST_ICONS%\\x.exe,1", out i) == "C:\\IconRoot\\x.exe" && i == 1, "DisplayIcon: environment variables expanded");
+            Ok(AppIcons.ParseDisplayIcon("", out i) == null && AppIcons.ParseDisplayIcon(null, out i) == null && AppIcons.ParseDisplayIcon("\"unterminated", out i) == null, "DisplayIcon: empty or broken = nothing");
+            Ok(AppIcons.Normalize("Mozilla Firefox (x64 en-US)") == "mozilla firefox" && AppIcons.Normalize("7-Zip 24.08 (x64)") == "7 zip" && AppIcons.Normalize("Notepad++ (64-bit x64)") == "notepad++", "names normalised (no versions, architecture, brackets)");
+        }
+        static void IconMatching()
+        {
+            var u = Demo.Uninstall().List;
+            Func<Pkg, string> m = p => { var e = AppIcons.Match(p, u); return e == null ? null : e.DisplayName; };
+            Ok(m(P("Mozilla Firefox (x64 en-US)", "Mozilla.Firefox", "144.0.1")) == "Mozilla Firefox (x64 en-US)", "icon match: the same display name");
+            Ok(m(P("Microsoft Visual C++ 2015-2022 Redistributable", "Microsoft.VCRedist.2015+.x64", "14.40.33810.0")) == "Microsoft Visual C++ 2015-2022 Redistributable (x64) - 14.40.33810", "icon match: the name without version / architecture");
+            Ok(m(P("Microsoft Visual C++ 2015-202\u2026", "Microsoft.VCRedist.2015+.x64", "14.40.33810.0")) != null, "icon match: a name winget cut short matches by its prefix");
+            Ok(m(P("Python 3.12.6 (64-bit)", "Python.Python.3.12", "3.12.6")) == "Python 3.12.6 (64-bit)", "icon match: the right one of two Pythons");
+            Ok(m(P("Discord", "Discord.Discord", "1.0")) == null && m(new Pkg { Name = "Spotify Music", Id = "9NCBCSZSJRSB", Source = "msstore", Version = "1" }) == null, "no Uninstall entry: no icon (the letter tile)");
+            Ok(m(new Pkg { IsHallow = true, HallowName = "Mixer", Name = "Mozilla Firefox (x64 en-US)" }) == null, "Hallow rows keep the Hallow icon");
+            var two = new List<UninstallEntry> {
+                new UninstallEntry { DisplayName = "Contoso Tool", DisplayIcon = "C:\\A\\tool.exe,0", DisplayVersion = "1.0" },
+                new UninstallEntry { DisplayName = "Contoso Tool", DisplayIcon = "C:\\B\\tool.exe,0", DisplayVersion = "2.0" } };
+            var hit = AppIcons.Match(P("Contoso Tool", "Contoso.Tool", "2.0"), two);
+            Ok(hit != null && hit.DisplayIcon.StartsWith("C:\\B"), "two entries with the same name: the installed version decides");
+            Ok(AppIcons.Match(P("Contoso Tool", "Contoso.Tool", "3.0"), two) == null, "two entries and no version match: no guess");
+            var same = new List<UninstallEntry> { two[0], new UninstallEntry { DisplayName = "Contoso Tool", DisplayIcon = "\"C:\\A\\tool.exe\",0" } };
+            Ok(AppIcons.Match(P("Contoso Tool", "Contoso.Tool", "9"), same) != null, "two entries with the same icon: fine");
+            Ok(AppIcons.Match(P("Contoso Tool", "Contoso.Tool", "1.0"), new List<UninstallEntry> { new UninstallEntry { DisplayName = "Contoso Tool", DisplayIcon = "" } }) == null, "an entry without DisplayIcon is not used");
+            Ok(AppIcons.Match(P("Co\u2026", "Co.X", "1"), u) == null, "a very short cut name never matches");
+        }
+        static void IconLoading()
+        {
+            bool threw = false; try { new RealUninstall().Entries(); } catch (InvalidOperationException) { threw = true; }
+            Ok(threw, "the real Uninstall keys are never read in test mode");
+            var c = Demo12(false, null);
+            var loader = (FakeIconLoader)c.IconLoader;
+            int n = c.LoadIcons(c.Last.Items);
+            Func<string, Pkg> by = id => c.Last.Items.First(p => p.Id == id);
+            Ok(n == 6 && c.IconFor(by("Mozilla.Firefox")) != null && c.IconFor(by("Python.Python.3.12")) != null && c.IconFor(by("7zip.7zip")) != null, "made-up Uninstall data: icons for the matching apps");
+            Ok(c.IconFor(by("Lantern.Connect")) == null && c.IconFor(by("Discord.Discord")) == null && c.IconFor(by("9NCBCSZSJRSB")) == null, "a missing icon file / no entry / Store app: the letter tile");
+            int loads = loader.Loaded.Count; c.LoadIcons(c.Last.Items);
+            Ok(loader.Loaded.Count == loads && loader.Loaded.Distinct().Count() == loader.Loaded.Count, "each icon file is loaded once");
+            // the real loader on files made in the temp folder (and this test exe's own icon) - never an installed app
+            var ico = Path.Combine(Dir, "demo icon.ico");
+            using (var s = typeof(Program).Assembly.GetManifestResourceStream("HallowUpdates.hallow.ico")) using (var f = File.Create(ico)) s.CopyTo(f);
+            var real = new RealIconLoader();
+            var a = real.Load(ico, 0, AppIcons.Size);
+            Ok(a != null && a.IsFrozen && ((System.Windows.Media.Imaging.BitmapSource)a).PixelWidth >= 32, "real loader: an .ico file (closest frame, frozen)");
+            var b = real.Load(typeof(Run).Assembly.Location, 0, AppIcons.Size);
+            Ok(b != null && b.IsFrozen, "real loader: an icon from an .exe by index");
+            Ok(real.Load(Path.Combine(Dir, "nope.ico"), 0, 48) == null && real.Load(null, 0, 48) == null && real.Load(typeof(Run).Assembly.Location, 50, 48) == null, "real loader: missing file / no such index = null");
+            var c2 = new Controller(new Winget(new FakeRunner().On("upgrade", 0, Demo.Table(true, new[] { "Demo Icon App", "Demo.IconApp", "1.0", "2.0", "winget" })), "winget.exe"), new FakeHallow { Present = false }, new FakeGames(), new UpdatesSettings(), true);
+            c2.Uninstall = new FakeUninstall { List = { new UninstallEntry { DisplayName = "Demo Icon App", DisplayIcon = "\"" + ico + "\",0", DisplayVersion = "1.0" } } };
+            c2.IconLoader = real; c2.CheckNow();
+            Ok(c2.LoadIcons(c2.Last.Items) == 1 && c2.IconFor(c2.Last.Items[0]) != null, "fake registry entry -> real icon file -> the row's icon");
+            var w = new MainWindow(c); c.Win = w; w.Go("updates");
+            var imgs = Tree(w).OfType<System.Windows.Controls.Image>().Select(x => x.Source).ToList();
+            Ok(imgs.Contains(c.IconFor(by("Mozilla.Firefox"))) && imgs.Contains(c.IconFor(by("Python.Python.3.12"))), "the rows show the real icons");
+            Ok(Texts(w).Split('\n').Contains("D") && Texts(w).Split('\n').Contains("L"), "apps without one keep the letter tile");
+            w.ClosingForQuit = true; w.Close();
+        }
+        static void DetailsShow()
+        {
+            var d = DetailsParse.Show(Demo.ShowText("Demo", "Demo.App", "2.0", "https://downloads.example.invalid/demo.exe", "https://notes.example.invalid/demo/2.0"));
+            Ok(d.InstallerUrl == "https://downloads.example.invalid/demo.exe" && d.ReleaseNotesUrl == "https://notes.example.invalid/demo/2.0", "winget show: installer URL and release-notes URL");
+            d = DetailsParse.Show(Demo.ShowText("Demo", "Demo.App", "2.0", null, null));
+            Ok(d.InstallerUrl == null && d.ReleaseNotesUrl == null && d.SizeBytes == -1, "no URLs in the manifest: nothing known");
+            d = DetailsParse.Show("Release Notes Url: javascript:alert(1)\r\nInstaller:\r\n  Installer Url: ftp://x.example.invalid/a.exe\r\n");
+            Ok(d.InstallerUrl == null && d.ReleaseNotesUrl == null, "only http(s) links are kept");
+            var args = Winget.ShowArgs(new Pkg { Name = "Firefox", Id = "Mozilla.Firefox", Version = "144.0.1", Available = "145.0", Source = "winget" });
+            Ok(args == "show --id \"Mozilla.Firefox\" --exact --source \"winget\" --version \"145.0\" --disable-interactivity", "winget show is exactly: --id --exact --source --version <new> (read only)");
+            Ok(!args.Contains("accept"), "winget show never accepts anything");
+            Ok(!DetailsParse.Wanted(new Pkg { Id = "9NCBCSZSJRSB", Source = "msstore", Available = "2" }) && !DetailsParse.Wanted(new Pkg { IsHallow = true, Id = "Hallow.Mixer" }) && !DetailsParse.Wanted(new Pkg { Id = "Contoso.Long\u2026", Source = "winget" }), "not asked: Store apps, Hallow apps, ids cut short");
+            bool threw = false; try { new RealSizeProbe().Size("https://downloads.example.invalid/x.exe"); } catch (InvalidOperationException) { threw = true; }
+            Ok(threw, "the real HEAD request never runs in test mode (no network in tests)");
+        }
+        static void DetailsController()
+        {
+            var c = Demo12(false, null);
+            var fr = (FakeRunner)c.W.R; fr.Calls.Clear();
+            c.ExtrasNow();
+            Func<string, Pkg> by = id => c.Last.Items.First(p => p.Id == id);
+            Ok(by("Mozilla.Firefox").SizeBytes == 74L * 1024 * 1024 + 300 * 1024 && by("Mozilla.Firefox").ReleaseNotesUrl == "https://notes.example.invalid/firefox/145.0", "size from the HEAD answer, release notes from the manifest");
+            Ok(by("CinderStudios.Cinders").SizeBytes == -1 && by("Lantern.Connect").SizeBytes == -1 && by("Microsoft.VCRedist.2015+.x64").ReleaseNotesUrl == null, "unknown size / no release notes: nothing shown");
+            Ok(fr.Calls.All(x => x.StartsWith("show --id ") && !x.Contains("accept")) && fr.Calls.Count == c.Last.Items.Count(DetailsParse.Wanted), "one winget show per winget app, nothing else run");
+            Ok(fr.Calls.All(x => !x.Contains("9NCBCSZSJRSB")), "the Store app isn't asked");
+            var probe = (FakeSizeProbe)c.Sizes;
+            Ok(probe.Asked.All(u => u.StartsWith("https://downloads.example.invalid/")) && probe.Asked.Count == 6, "only installer URLs get a size request");
+            fr.Calls.Clear(); c.ExtrasNow();
+            Ok(fr.Calls.Count == 0, "asked once per app version");
+            var w = new MainWindow(c); c.Win = w; w.Go("updates");
+            var t = Texts(w);
+            Ok(t.Contains("Mozilla.Firefox  ·  winget  ·  74 MB download") && !t.Contains("CinderStudios.Cinders  ·  winget  ·") , "the row shows the size only when known");
+            var rn = Tree(w).OfType<System.Windows.Controls.Button>().Where(b => (b.ToolTip as string ?? "").StartsWith("Release notes")).ToList();
+            Ok(rn.Count == 4, "a release-notes button only where the manifest has a link");
+            c.S.ShowDetails = false; c.ApplyDetails(c.Last.Items); w.Go("updates");
+            Ok(!Texts(w).Contains("MB download") && by("Mozilla.Firefox").ReleaseNotesUrl == null, "switched off: no sizes, no links");
+            fr.Calls.Clear(); var s2 = new UpdatesSettings { ShowDetails = false }; var c2 = Demo12(false, s2); ((FakeRunner)c2.W.R).Calls.Clear(); c2.ExtrasNow();
+            Ok(((FakeRunner)c2.W.R).Calls.Count == 0 && ((FakeSizeProbe)c2.Sizes).Asked.Count == 0, "switched off: winget show and HEAD are never asked");
+            w.ClosingForQuit = true; w.Close();
+        }
+        static string JsonList(params string[][] rows)
+        {
+            return "[" + string.Join(",", rows.Select(r => "{\"Name\":\"" + r[0] + "\",\"Id\":\"" + r[1] + "\",\"Version\":\"" + r[2] + "\",\"Available\":\"" + r[3] + "\",\"Source\":\"" + r[4] + "\"" + (r.Length > 5 ? "," + r[5] : "") + "}")) + "]";
+        }
+        static void JsonDetect()
+        {
+            Ok(Winget.HelpHasJson("Options:\r\n  -o,--output                 Output format: table, json\r\n  --include-unknown  ...") && Winget.HelpHasJson("  --output <format>   table | json"), "help that lists --output json: supported");
+            Ok(!Winget.HelpHasJson("Options:\r\n  --output   Write the list to a file\r\n  --source  Find package using the specified source (json manifests)"), "--output for a file (no json on that line): not supported");
+            Ok(!Winget.HelpHasJson(File.ReadAllText(Path.Combine(Fix, "winget-1.29-one-source.txt"))) && !Winget.HelpHasJson(""), "no --output at all: not supported");
+            var fr = new FakeRunner().On("upgrade --help", 0, "  -o,--output   Output format: table, json\r\n");
+            var w = new Winget(fr, "winget.exe");
+            Ok(w.JsonSupport == null, "not asked until the first check");
+            w.DetectJson();
+            Ok(w.JsonSupport == true && fr.Calls.Count == 1 && fr.Calls[0] == "upgrade --help", "detected with \"winget upgrade --help\" (read only)");
+            var w2 = new Winget(new FakeRunner().On("upgrade --help", 1, "  -o,--output   Output format: table, json\r\n"), "winget.exe"); w2.DetectJson();
+            var w3 = new Winget(new FakeRunner().On("upgrade --help", () => new RunOutput { StartError = "nope" }), "winget.exe"); w3.DetectJson();
+            var w4 = new Winget(new FakeRunner(), null); w4.DetectJson();
+            Ok(w2.JsonSupport == false && w3.JsonSupport == false && w4.JsonSupport == false, "an error, no start or no winget: not supported");
+            // the window's real check path asks once, then reads JSON
+            var fc = new FakeRunner().On("upgrade --help", 0, "  -o,--output   Output format: table, json\r\n").On("upgrade --output json", 0, JsonList(Demo.Rows));
+            var c = new Controller(new Winget(fc, "winget.exe"), new FakeHallow { Present = false }, new FakeGames(), new UpdatesSettings { ShowDetails = false }, false);
+            bool done = false; c.Check(true, () => done = true); Pump(() => done, 10000);
+            Ok(done && c.Last != null && c.Last.FromJson && c.Last.Items.Count == Demo.Rows.Length && fc.Calls[0] == "upgrade --help" && fc.Calls[1] == "upgrade --output json --disable-interactivity", "Check: detects once, then lists with --output json");
+            done = false; c.Check(true, () => done = true); Pump(() => done, 10000);
+            Ok(fc.Calls.Count(x => x == "upgrade --help") == 1, "support is asked only once");
+            Pump(() => false, 300);
+        }
+        static void JsonParse()
+        {
+            var r = WingetParse.UpgradeJson(JsonList(Demo.Rows), 0, false);
+            var t = WingetParse.Upgrade(Demo.Table(true, Demo.Rows), 0);
+            Ok(r != null && r.FromJson && r.Items.Count == t.Items.Count && t.Items.All(x => r.Items.Any(p => p.Name == x.Name && p.Id == x.Id && p.Version == x.Version && p.Available == x.Available && p.Source == x.Source)), "JSON and table read the same demo PC the same way");
+            var nested = "{\"Sources\":[{\"SourceName\":\"winget\",\"Packages\":[{\"PackageName\":\"Demo One\",\"PackageIdentifier\":\"Demo.One\",\"InstalledVersion\":\"1.0\",\"AvailableVersion\":\"1.1\"}," +
+                "{\"PackageName\":\"Demo Two\",\"PackageIdentifier\":\"Demo.Two\",\"InstalledVersion\":\"2.0\",\"AvailableVersion\":\"2.1\",\"RequireExplicitUpgrade\":true}]}," +
+                "{\"SourceName\":\"msstore\",\"Packages\":[{\"PackageName\":\"Demo Store\",\"PackageIdentifier\":\"9DEMO\",\"InstalledVersion\":\"3\",\"AvailableVersion\":\"4\"}]}]}";
+            r = WingetParse.UpgradeJson(nested, 0, false);
+            Ok(r != null && r.Items.Count == 3 && r.Items.First(p => p.Id == "9DEMO").IsStore && r.Items.First(p => p.Id == "Demo.One").Source == "winget", "\"Sources\" / \"Packages\" shape, other key names, source from the parent");
+            Ok(r.Items.First(p => p.Id == "Demo.Two").Section == Section.Explicit, "explicit targeting from JSON");
+            var marks = JsonList(new[] { "Pinned App", "Demo.Pinned", "1", "2", "winget", "\"Pinned\":true" }, new[] { "Unknown App", "Demo.Unknown", "Unknown", "2", "winget" }, new[] { "Fine", "Demo.Fine", "1", "2", "winget", "\"PinType\":\"None\"" });
+            r = WingetParse.UpgradeJson("{\"Upgrades\":" + marks + "}", 0, false);
+            Ok(r.Items.Count == 1 && r.PinnedHidden == 1 && r.UnknownHidden == 1, "pinned and unknown-version apps counted, not listed");
+            r = WingetParse.UpgradeJson("{\"Upgrades\":" + marks + "}", 0, true);
+            Ok(r.Items.Count == 2 && r.Items.Any(p => p.UnknownVersion), "with --include-unknown they are listed");
+            r = WingetParse.UpgradeJson("Searching...\r\n[]", 0, false);
+            Ok(r != null && r.NoUpdates && r.Items.Count == 0, "an empty list (after a progress line) = no updates");
+            Ok(WingetParse.UpgradeJson("Name  Id  Version", 0, false) == null && WingetParse.UpgradeJson("{\"Message\":\"hello\"}", 0, false) == null && WingetParse.UpgradeJson("{broken", 0, false) == null && WingetParse.UpgradeJson(JsonList(Demo.Rows), 1, false) == null, "not JSON / not a list / an error code: null (the table is used)");
+            Ok(WingetParse.UpgradeJson(JsonList(new[] { "No Id", "", "1", "2", "winget" }), 0, false).Items.Count == 0, "a package without an id is skipped");
+        }
+        static void JsonFallback()
+        {
+            var fr = new FakeRunner().On("upgrade --output json", 0, "this is not json").On("upgrade", 0, Demo.ListText());
+            var w = new Winget(fr, "winget.exe") { JsonSupport = true };
+            var r = w.List(false);
+            Ok(!r.FromJson && r.Items.Count == 9 && fr.Calls.Count == 2 && fr.Calls[1] == "upgrade --disable-interactivity", "unreadable JSON: the table is read instead");
+            Ok(w.JsonSupport == false, "and JSON is switched off for good");
+            fr.Calls.Clear(); w.List(false);
+            Ok(fr.Calls.Count == 1 && !fr.Calls[0].Contains("--output"), "next time: only the table");
+            var fs = new FakeRunner().On("upgrade --output json", WingetCodes.SourceAgreements, Demo.StoreAgreementText).On("upgrade --source \"winget\"", 0, Demo.ListText(false)).On("upgrade --disable-interactivity", WingetCodes.SourceAgreements, Demo.StoreAgreementText);
+            var ws = new Winget(fs, "winget.exe") { JsonSupport = true };
+            r = ws.List(false);
+            Ok(r.SourceAgreement != null && r.Items.Count > 0 && fs.Calls.All(x => !x.Contains("accept")) && ws.JsonSupport == true, "agreements during JSON: the table path asks the user, never accepts");
+            var fu = new FakeRunner().On("upgrade --output json", 0, JsonList(Demo.Rows));
+            new Winget(fu, "winget.exe") { JsonSupport = true }.List(true);
+            Ok(fu.Calls.Count == 1 && fu.Calls[0] == "upgrade --output json --include-unknown --disable-interactivity", "JSON listing keeps --include-unknown");
+            var fn = new FakeRunner().On("upgrade", 0, Demo.ListText());
+            new Winget(fn, "winget.exe") { JsonSupport = false }.List(false);
+            Ok(fn.Calls.All(x => !x.Contains("--output")), "not supported: --output is never passed");
+            var fe = new FakeRunner().On("upgrade --output json", unchecked((int)0x8A15000F), "Data required by the source is missing").On("upgrade", unchecked((int)0x8A15000F), F("error.txt"));
+            var we = new Winget(fe, "winget.exe") { JsonSupport = true };
+            r = we.List(false);
+            Ok(r.Error != null && we.JsonSupport == true, "a winget error during JSON: the table path reports it (JSON stays on)");
+        }
+        static void IdleRules()
+        {
+            var s = new UpdatesSettings();
+            Ok(!s.IdleUpdate && s.ShowDetails && s.LastIdleRun == null, "update while idle is off by default; sizes on");
+            File.WriteAllText(Path.Combine(Paths.Dir, "settings.json"), "{\"Look\":\"dark\",\"TrayMode\":true,\"Ignored\":[]}");
+            var old = UpdatesSettings.Load();
+            Ok(old.Look == "dark" && old.TrayMode && !old.IdleUpdate && old.ShowDetails, "a 1.1 settings file loads with the new defaults");
+            var h = new HistoryStore(null);
+            var now = new DateTime(2026, 11, 28, 3, 0, 0);
+            Func<string, string, Pkg> pk = (id, name) => new Pkg { Name = name, Id = id, Version = "1", Available = "2", Source = "winget" };
+            var ff = pk("Mozilla.Firefox", "Firefox"); var zip = pk("7zip.7zip", "7-Zip"); var npp = pk("Notepad++.Notepad++", "Notepad++"); var git = pk("Git.Git", "Git");
+            var disc = pk("Discord.Discord", "Discord"); disc.Section = Section.Explicit;
+            var unk = pk("Demo.Unknown", "Unknown"); unk.Version = "Unknown";
+            var hal = new Pkg { IsHallow = true, HallowName = "Mixer", Name = "Hallow Mixer", Id = "Hallow.Mixer", Available = "3.26" };
+            h.Record(ff, new UpdateResult { Outcome = Outcome.Ok }, now.AddDays(-9));
+            h.Record(zip, new UpdateResult { Outcome = Outcome.OkRestart }, now.AddDays(-8));
+            h.Record(npp, new UpdateResult { Outcome = Outcome.Ok }, now.AddDays(-7));
+            h.Record(npp, new UpdateResult { Outcome = Outcome.InUse }, now.AddDays(-6));
+            h.Record(disc, new UpdateResult { Outcome = Outcome.Ok }, now.AddDays(-5));
+            h.Record(unk, new UpdateResult { Outcome = Outcome.Ok }, now.AddDays(-5));
+            h.Record(hal, new UpdateResult { Outcome = Outcome.Ok }, now.AddDays(-5));
+            var cand = Controller.IdleCandidates(new[] { ff, zip, npp, git, disc, unk, hal }, h);
+            Ok(cand.Count == 1 && cand[0] == ff, "idle: only apps whose last update here went fine");
+            Ok(!cand.Contains(npp) && !cand.Contains(zip) && !cand.Contains(git), "not: last try failed, last one needed a restart, never updated here");
+            Ok(!cand.Contains(disc) && !cand.Contains(unk) && !cand.Contains(hal), "not: explicit targeting, unknown version, Hallow apps");
+            var c = Demo12(false, new UpdatesSettings());
+            c.History.Record(c.Updatable.First(p => p.Id == "Mozilla.Firefox"), new UpdateResult { Outcome = Outcome.Ok }, now.AddDays(-3));
+            var idle = TimeSpan.FromMinutes(30);
+            Ok(c.IdleBlock(false, idle, now) == "off", "off: nothing happens");
+            c.S.IdleUpdate = true;
+            Ok(c.IdleBlock(false, idle, now) == "not in tray mode", "only in tray mode");
+            c.TrayActive = true;
+            Ok(c.IdleBlock(true, idle, now) == "a game is running", "never during a game");
+            Ok(c.IdleBlock(false, TimeSpan.FromMinutes(Controller.IdleMinutes - 1), now) == "the PC is in use", "only when the PC is idle (" + Controller.IdleMinutes + " minutes)");
+            Ok(c.IdleBlock(false, idle, now) == null, "idle, no game, tray mode, an app that updated fine: it may start");
+            c.S.LastIdleRun = now.AddMinutes(-20).ToString("s");
+            Ok(c.IdleBlock(false, idle, now) == "ran less than an hour ago", "at most once an hour");
+            c.S.LastIdleRun = null; c.History.Entries.Clear();
+            Ok(c.IdleBlock(false, idle, now) == "nothing that updated fine before", "nothing that updated fine before: nothing starts");
+        }
+        static void IdleRun()
+        {
+            var now = new DateTime(2026, 11, 28, 3, 0, 0);
+            var c = Demo12(false, new UpdatesSettings { IdleUpdate = true });
+            c.TrayActive = true;
+            foreach (var id in new[] { "Mozilla.Firefox", "7zip.7zip", "Notepad++.Notepad++" }) c.History.Record(c.Updatable.First(p => p.Id == id), new UpdateResult { Outcome = Outcome.Ok }, now.AddDays(-3));
+            var fr = (FakeRunner)c.W.R; fr.Calls.Clear();
+            var games = (FakeGames)c.Games; games.On = true;
+            Ok(c.TryIdleUpdate(true, TimeSpan.FromHours(1), now) != null && fr.Calls.Count == 0 && c.Queue == null, "a game is running: nothing is started");
+            games.On = false;
+            ((FakeIdle)c.Idle).Idle = TimeSpan.FromHours(1);
+            Ok(c.TryIdleUpdate(false, TimeSpan.FromHours(1), now) == null, "idle: the run starts");
+            var q = c.Queue;
+            Ok(q.Idle && q.Items.Count == 3 && fr.Calls.Count == 3 && q.MaxActive == 1, "only the apps that updated fine before, one at a time");
+            Ok(fr.Calls.All(x => x.StartsWith("upgrade --id \"") && !x.Contains("accept")), "plain updates - never an agreement");
+            Ok(q.Items.First(i => i.P.Id == "Notepad++.Notepad++").Result.Outcome == Outcome.InUse && q.Ok == 2, "results as usual (the open app needs a look)");
+            var sum = Controller.IdleSummary(q);
+            Ok(sum == "While you were away: 2 of 3 apps updated - 1 needs a look.", "one summary notification: " + sum);
+            Ok(c.S.LastIdleRun == now.ToString("s") && c.TryIdleUpdate(false, TimeSpan.FromHours(1), now.AddMinutes(30)) == "ran less than an hour ago", "not again within the hour");
+            // the user comes back after the first app: the rest wait for later
+            var c2 = Demo12(false, new UpdatesSettings { IdleUpdate = true }); c2.TrayActive = true;
+            foreach (var id in new[] { "Mozilla.Firefox", "7zip.7zip", "Python.Python.3.12" }) c2.History.Record(c2.Updatable.First(p => p.Id == id), new UpdateResult { Outcome = Outcome.Ok }, now.AddDays(-3));
+            int asks = 0; ((FakeIdle)c2.Idle).When = () => ++asks == 1 ? TimeSpan.FromHours(1) : TimeSpan.FromSeconds(5);
+            var f2 = (FakeRunner)c2.W.R; f2.Calls.Clear();
+            c2.TryIdleUpdate(false, TimeSpan.FromHours(1), now);
+            Ok(f2.Calls.Count == 1 && c2.Queue.Items.Count(i => i.Result.Outcome == Outcome.Skipped) == 2 && c2.Queue.Bad == 0, "you came back: the app being updated finishes, the rest wait");
+            Ok(Controller.IdleSummary(c2.Queue) == "While you were away: 1 of 1 app updated (2 left for later: you came back).", "the summary says so");
+            Ok(c2.Updatable.Count(p => p.Id == "Python.Python.3.12" || p.Id == "7zip.7zip") >= 1, "skipped apps stay in the list");
+            // a game starts mid-run
+            var c3 = Demo12(false, new UpdatesSettings { IdleUpdate = true }); c3.TrayActive = true;
+            foreach (var id in new[] { "Mozilla.Firefox", "7zip.7zip" }) c3.History.Record(c3.Updatable.First(p => p.Id == id), new UpdateResult { Outcome = Outcome.Ok }, now.AddDays(-3));
+            var f3 = (FakeRunner)c3.W.R; f3.Calls.Clear();
+            ((FakeIdle)c3.Idle).Idle = TimeSpan.FromHours(1); ((FakeGames)c3.Games).When = () => f3.Calls.Count >= 1;   // the game starts after the first app
+            c3.TryIdleUpdate(false, TimeSpan.FromHours(1), now);
+            Ok(f3.Calls.Count == 1 && c3.Queue.StoppedBecause == "a game started" && !c3.Queue.WaitingForGame, "a game starts: the rest stop (no waiting in the background)");
+            var q0 = new UpdateQueue(Items(3), (it, p) => new UpdateResult { Outcome = Outcome.Ok }, new FakeGames()) { StopBefore = () => "stop" };
+            q0.RunSync();
+            Ok(q0.Items.All(i => i.Result.Outcome == Outcome.Skipped) && Controller.IdleSummary(q0) == null, "stopped before the first app: no notification");
+            Ok(c.StatusJson().Contains("\"idleUpdate\":true") && c.StatusJson().Contains("\"updatingWhileIdle\":false"), "status.json: idleUpdate, updatingWhileIdle");
+        }
+        static void RestartReminder()
+        {
+            var fr = Demo.Runner(false); fr.Rules.Insert(0, new FakeRunner.Rule { Match = "upgrade --id \"7zip.7zip\"", Answer = () => new RunOutput { ExitCode = WingetCodes.RebootToFinish, Text = F("upgrade-reboot.txt") } });
+            var c = new Controller(new Winget(fr, "winget.exe"), new FakeHallow { Present = false }, new FakeGames(), new UpdatesSettings(), true);
+            c.CheckNow();
+            c.StartUpdates(c.Updatable.Where(p => p.Id == "7zip.7zip" || p.Id == "Mozilla.Firefox").ToList(), false);
+            Ok(c.RestartNeeded == 1 && c.RestartSince == Demo.Today, "an update that asks for a restart is remembered");
+            Ok(Controller.RestartText(1) == "Restart Windows to finish 1 update." && Controller.RestartText(3) == "Restart Windows to finish 3 updates.", "restart text");
+            Ok(c.StatusJson().Contains("\"restartNeeded\":1"), "status.json: restartNeeded");
+            var t0 = Demo.Today;
+            Ok(c.RestartTick(t0.AddHours(5)) == null, "no tray mode: no reminder");
+            c.TrayActive = true;
+            Ok(c.RestartTick(t0.AddHours(1)) == null, "not straight away");
+            c.GameNow = true;
+            Ok(c.RestartTick(t0.AddHours(5)) == null, "never during a game");
+            c.GameNow = false;
+            var r = c.RestartTick(t0.AddHours(5));
+            Ok(r != null && r.StartsWith("Restart Windows to finish 1 update.") && r.Contains("never restarts"), "one reminder a few hours later (never restarts by itself)");
+            Ok(c.RestartTick(t0.AddHours(9)) == null, "only once");
+            Ok(!Controller.RestartReminderDue(null, false, t0) && Controller.RestartReminderDue(t0, false, t0.AddHours(Controller.RestartRemindHours)) && !Controller.RestartReminderDue(t0, true, t0.AddDays(1)), "reminder rules");
+            var w = new MainWindow(c); c.Win = w; w.Go("updates");
+            Ok(Texts(w).Contains("Restart Windows to finish 1 update."), "the Updates page says a restart is needed");
+            c.RestartHidden = true; w.Go("updates");
+            Ok(!Texts(w).Contains("Restart Windows to finish"), "\"Not now\" hides it");
+            w.ClosingForQuit = true; w.Close();
+        }
+        static void NewSettingsAndUi()
+        {
+            var c = Demo12(true, new UpdatesSettings { IdleUpdate = true });
+            c.TrayActive = true; c.ExtrasNow();
+            var w = new MainWindow(c); c.Win = w;
+            w.Go("settings");
+            var t = Texts(w);
+            Ok(t.Contains("Update while idle") && t.Contains("Show download sizes and release notes"), "Settings: the two new switches");
+            Ok(t.Contains("read from its table"), "Settings > About says how winget's list is read");
+            w.Go("updates");
+            Ok(Texts(w).Contains("Update while idle is on"), "the Updates page explains what update while idle will do");
+            foreach (var light in new[] { true, false })
+            {
+                Look.IsLight = light; Program.LoadTheme(Application.Current);
+                foreach (var page in new[] { "updates", "history", "settings", "progress" }) w.Go(page);
+            }
+            Ok(true, "every page builds with icons, sizes and idle (light and dark)");
             w.ClosingForQuit = true; w.Close();
         }
     }

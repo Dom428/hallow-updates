@@ -33,7 +33,9 @@ namespace HallowUpdates
         public bool TrayMode;            // keep running in the tray with a daily check (off by default; --tray turns it on for that run)
         public bool DailyCheck = true;   // in tray mode: look once a day, never during a game, one quiet notification
         public bool ShowHallowApps = true;
-        public string LastUpdateCheck, LastCrashShown, LastDailyCheck, LastNotified;
+        public bool ShowDetails = true;  // v1.2: download sizes + release-notes links (winget show, read only, and one HEAD request per app)
+        public bool IdleUpdate;          // v1.2: in tray mode, update apps that updated fine before while the PC is idle (off by default)
+        public string LastUpdateCheck, LastCrashShown, LastDailyCheck, LastNotified, LastIdleRun;
         public List<IgnoreRule> Ignored = new List<IgnoreRule>();
 
         public static bool Frozen;   // --snap: nothing is written

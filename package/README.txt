@@ -1,4 +1,13 @@
-HALLOW UPDATES 1.1 - every app update in one place, using Windows' own winget
+HALLOW UPDATES 1.2 - every app update in one place, using Windows' own winget
+
+WHAT'S NEW IN 1.2
+- Real app icons on the rows (from each app's own Windows uninstall entry; a letter tile when there's none).
+- Download sizes, shown only when known, and a release-notes button when the app's manifest has a link
+  (asks winget, then the download server for the size only - nothing is downloaded). Settings can switch this off.
+- UPDATE WHILE IDLE (tray mode, off by default): after 15 minutes without anyone at the PC, updates the apps that updated
+  fine before, one at a time, never during a game, and stops when you come back. One summary notification afterwards.
+- Reads winget's list as JSON when your winget offers it (the table reader stays as the fallback).
+- A "restart Windows to finish" reminder in the tray after updates that need it. Hallow Updates never restarts Windows itself.
 
 WHAT'S NEW IN 1.1
 - A cleaner, calmer look matching Hallow Hub: text tabs along the top, borderless rows and cards, quiet buttons, a slim status bar.

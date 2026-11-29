@@ -48,6 +48,8 @@ namespace HallowUpdates
         public volatile bool PauseRequested, CancelRequested;
         public volatile bool Running, Paused, WaitingForGame;
         public QueueItem Current;
+        // v1.2 "update while idle": asked before every app; a reason = stop here (the rest are Skipped with it), null = go on
+        public Func<string> StopBefore; public bool Idle; public string StoppedBecause;
         public event Action Changed;
         public event Action<QueueItem> ItemDone;
         public event Action Finished;
@@ -72,6 +74,7 @@ namespace HallowUpdates
             foreach (var it in Items)
             {
                 if (it.State == "done") continue;
+                if (StopBefore != null) { string why = null; try { why = StopBefore(); } catch { why = "stopped"; } if (why != null) { StoppedBecause = why; break; } }
                 // never while a game runs: wait (checked again before every app)
                 while (!CancelRequested && Safe(games))
                 {
@@ -96,6 +99,8 @@ namespace HallowUpdates
                 var h = ItemDone; if (h != null) try { h(it); } catch { }
                 Fire();
             }
+            if (StoppedBecause != null && !CancelRequested)
+                foreach (var it in Items.Where(i => i.State != "done")) { it.State = "done"; it.Progress = null; it.Result = new UpdateResult { Outcome = Outcome.Skipped, Message = "Not started - " + StoppedBecause + "." }; }
             if (CancelRequested)
                 foreach (var it in Items.Where(i => i.State != "done")) { it.State = "done"; it.Progress = null; it.Result = new UpdateResult { Outcome = Outcome.Cancelled, Message = "Not started - you cancelled." }; }
             Running = false; WaitingForGame = false; Paused = false; Fire();

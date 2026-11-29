@@ -134,7 +134,15 @@ namespace HallowUpdates
         FrameworkElement Tile(Pkg p, double size)
         {
             if (p.IsHallow) { var im = new Image { Source = Program.AppIcon(), Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.95 }; return im; }
-            var h = Math.Abs((p.Name ?? "?").GetHashCode());
+            // v1.2: the app's own icon (its Uninstall entry's DisplayIcon) when one was found; else the letter tile
+            var real = C.IconFor(p);
+            if (real != null)
+            {
+                var ri = new Image { Source = real, Width = size - 2, Height = size - 2, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(1, 0, 0, 0) };
+                RenderOptions.SetBitmapScalingMode(ri, BitmapScalingMode.HighQuality);
+                return ri;
+            }
+            var h =Math.Abs((p.Name ?? "?").GetHashCode());
             var hues = new[] { "#7FB5E8", "#8FD3C8", "#E8A87F", "#C59BE8", "#E87F9F", "#A8D37F", "#E8D37F", "#7FD3E8" };
             var col = Look.IsLight ? Look.Darken(hues[h % hues.Length], 3.0, "#FFFFFF") : hues[h % hues.Length];
             var cc = Look.C(col);
@@ -248,6 +256,9 @@ namespace HallowUpdates
             var check = Ui.Ghost(C.Checking ? "Checking..." : "Check again", "Ask winget again (F5) - read only", () => C.Check(false, null)); check.IsEnabled = !C.Checking && !C.Busy;
             sp.Children.Add(Header("Updates", sub, check));
             if (C.Busy) sp.Children.Add(Notice("spinner", "#A98BE0", WithButton(Wrap("Updates are being installed (" + C.Queue.Done + " of " + C.Queue.Items.Count + " done).", "Text"), Ui.Ghost("Show progress", null, () => Go("progress"))), null));
+            // v1.2: updates that asked for a restart (Hallow Updates never restarts Windows itself)
+            if (C.RestartNeeded > 0 && !C.RestartHidden && !C.Busy)
+                sp.Children.Add(Notice("rotate-left", "#FFB060", WithButton(Wrap(Controller.RestartText(C.RestartNeeded) + " Hallow Updates never restarts it for you" + (C.TrayActive ? " - the tray reminds you once later." : "."), "Text"), Ui.Ghost("Not now", null, () => { C.RestartHidden = true; Rebuild(); })), null));
             if (C.WingetMissing) sp.Children.Add(MissingCard());
             if (C.Last != null && C.Last.Error != null) sp.Children.Add(Notice("triangle-exclamation", "#FFB060", Wrap(C.Last.Error, "Text"), "#E0A030"));
             if (C.SourceAgreement != null && !C.AgreementHidden) sp.Children.Add(SourceAgreementCard(C.SourceAgreement));
@@ -269,6 +280,7 @@ namespace HallowUpdates
             if (C.Last != null && C.Last.UnknownHidden > 0 && !C.S.IncludeUnknown) notes.Add(Fmt.Count(C.Last.UnknownHidden, "app") + " with a version winget can't read " + (C.Last.UnknownHidden == 1 ? "isn't" : "aren't") + " shown - turn on \"Include unknown versions\" in Settings to see " + (C.Last.UnknownHidden == 1 ? "it" : "them") + ".");
             if (C.Last != null && C.Last.PinnedHidden > 0) notes.Add(Fmt.Count(C.Last.PinnedHidden, "app") + (C.Last.PinnedHidden == 1 ? " is" : " are") + " pinned in winget (winget pin) and left alone.");
             var ign = C.IgnoredNow.Count; if (ign > 0) notes.Add(Fmt.Count(ign, "update") + " ignored - Settings > Ignored lists them.");
+            if (C.S.IdleUpdate) { var idle = C.IdleNow.Count; notes.Add(C.TrayActive ? (idle == 0 ? "Update while idle is on - no app here has updated fine before yet, so none update by themselves." : Fmt.Count(idle, "app") + " that updated fine before can update while the PC is idle (never during a game).") : "Update while idle works in tray mode only (Settings > Tray)."); }
             if (winget.Any(p => p.Section == Section.Explicit)) notes.Add("\"Explicit\" apps are ones winget leaves out of a full upgrade (they usually update themselves). They update only when ticked.");
             if (notes.Count > 0) { var n = Wrap(string.Join("\n", notes), "Muted"); n.FontSize = 11.5; n.Margin = new Thickness(2, 10, 0, 0); sp.Children.Add(n); }
             dock.Children.Add(Scroller(sp));
@@ -330,7 +342,7 @@ namespace HallowUpdates
         static Grid RowGrid()
         {
             var g = new Grid();
-            foreach (var w in new[] { 30.0, 42, -1, 236, 80 }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w < 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(w) });
+            foreach (var w in new[] { 30.0, 42, -1, 236, 118 }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w < 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(w) });
             return g;
         }
         UIElement UpdateRow(Pkg p)
@@ -353,14 +365,20 @@ namespace HallowUpdates
             var nm = T(p.Name, 13, "Text", FontWeights.SemiBold); nm.ToolTip = p.Name; nt.Children.Add(nm);
             name.Children.Add(nt);
             var bits = new List<string> { p.IsHallow ? (p.Repo ?? "Hallow Setup") : p.Id, p.SourceLabel };
-            var size = Fmt.Size(p.SizeBytes); if (size != null) bits.Add(size);
+            var size = Fmt.Size(p.SizeBytes); if (size != null) bits.Add(size + " download");   // v1.2: only when the download server said it
             var line2 = Muted(string.Join("  ·  ", bits.Where(x => !string.IsNullOrEmpty(x)))); line2.ToolTip = line2.Text; name.Children.Add(line2);
             if (!Controller.CanUpdate(p)) { var w = Wrap("winget cut this id short - update it with winget in a terminal.", "Muted"); w.FontSize = 11.5; w.Foreground = Pal.B("#FFB060"); name.Children.Add(w); }
             if (p.HallowNeedsWindow) { var w = Wrap("Installs as admin - update it in Hallow Setup.", "Muted"); w.FontSize = 11.5; w.Foreground = Pal.B("#FFB060"); name.Children.Add(w); }
             Grid.SetColumn(name, 2); g.Children.Add(name);
             var v = VersionText(p); v.Margin = new Thickness(0, 0, 12, 0); Grid.SetColumn(v, 3); g.Children.Add(v);
             var acts = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-            var skip = Ui.IconBtn("↷", "Skip version " + p.Available + " (shown again when a newer one comes out)", () => C.Ignore(p, true)); skip.IsEnabled = !C.Busy; AutomationName(skip, "Skip this version of " + p.Name);
+            if (p.ReleaseNotesUrl != null)
+            {
+                var url = p.ReleaseNotesUrl;
+                var rn = Ui.IconBtn("≡", "Release notes for " + p.Available + " (opens in your browser)", () => C.OpenUrl(url)); rn.Margin = new Thickness(0, 0, 6, 0); AutomationName(rn, "Release notes for " + p.Name);
+                acts.Children.Add(rn);
+            }
+            var skip =Ui.IconBtn("↷", "Skip version " + p.Available + " (shown again when a newer one comes out)", () => C.Ignore(p, true)); skip.IsEnabled = !C.Busy; AutomationName(skip, "Skip this version of " + p.Name);
             var ign = Ui.IconBtn("⊘", "Ignore " + p.Name + " (every version)", () => C.Ignore(p, false)); ign.IsEnabled = !C.Busy; ign.Margin = new Thickness(6, 0, 0, 0); AutomationName(ign, "Ignore " + p.Name);
             acts.Children.Add(skip); acts.Children.Add(ign);
             Grid.SetColumn(acts, 4); g.Children.Add(acts);
@@ -387,7 +405,8 @@ namespace HallowUpdates
                 var parts = new List<string>();
                 if (q.Ok > 0) parts.Add(q.Ok + " updated"); if (q.Bad > 0) parts.Add(q.Bad + " need a look");
                 var canc = q.Items.Count(i => i.Result != null && i.Result.Outcome == Outcome.Cancelled); if (canc > 0) parts.Add(canc + " not started");
-                sub = (parts.Count == 0 ? "Nothing ran." : string.Join(", ", parts) + ".") + (q.Items.Any(i => i.Result != null && i.Result.Outcome == Outcome.OkRestart) ? " Restart Windows to finish." : "");
+                var skipped = q.Items.Count(i => i.Result != null && i.Result.Outcome == Outcome.Skipped); if (skipped > 0) parts.Add(skipped + " left for later");
+                sub = (q.Idle ? "While you were away: " : "") + (parts.Count == 0 ? "Nothing ran." : string.Join(", ", parts) + ".") + (q.Items.Any(i => i.Result != null && i.Result.Outcome == Outcome.OkRestart) ? " Restart Windows to finish." : "");
                 btns.Add(Ui.Ghost("Back to updates", null, () => Go("updates")));
                 var ca = Ui.Ghost("Check again", null, () => { C.Check(false, null); Go("updates"); }); ca.IsEnabled = !C.Checking; btns.Add(ca);
             }
@@ -493,6 +512,12 @@ namespace HallowUpdates
             chk.Children.Add(Ui.Label("CHECKING"));
             chk.Children.Add(Ui.Switch("Include unknown versions (apps whose installed version winget can't read - their update may not be newer)", C.S.IncludeUnknown, v => { C.S.IncludeUnknown = v; C.S.Save(); C.Check(false, null); }));
             chk.Children.Add(Ui.Switch("Show Hallow apps' own updates (asks Hallow Setup)", C.S.ShowHallowApps, v => { C.S.ShowHallowApps = v; C.S.Save(); C.Check(false, null); }));
+            chk.Children.Add(Ui.Switch("Show download sizes and release notes where winget can tell (winget show, and one size-only request to the download server - nothing is downloaded)", C.S.ShowDetails, v =>
+            {
+                C.S.ShowDetails = v; C.S.Save();
+                if (C.Last != null) { C.ApplyDetails(C.Last.Items); if (v) C.Check(false, null); }
+                Rebuild();
+            }));
             chk.Children.Add(Ui.Small(C.Hallow != null && C.Hallow.Available ? "Hallow Setup found - it checks each Hallow app's GitHub release." : "Hallow Setup wasn't found, so Hallow apps aren't checked here."));
             chk.Children.Add(Ui.Small("Updates run one at a time with winget's --silent, never during a full-screen game. Hallow Updates never asks for admin itself - winget asks Windows when an installer needs it - and never accepts an agreement for you."));
             sp.Children.Add(Ui.Card(chk));
@@ -506,7 +531,10 @@ namespace HallowUpdates
                 Rebuild();
             }));
             tray.Children.Add(Ui.Switch("Check once a day in the tray (never during a game) and tell me quietly when updates are available", C.S.DailyCheck, v => { C.S.DailyCheck = v; C.S.Save(); }));
-            tray.Children.Add(Ui.Small("Off by default. Hallow Setup can start Hallow Updates in tray mode with Windows."));
+            var idleSw = Ui.Switch("Update while idle: when nobody has used the PC for " + Controller.IdleMinutes + " minutes, update the apps that updated fine here before - one at a time, never during a game - then tell me what happened", C.S.IdleUpdate, v => { C.S.IdleUpdate = v; C.S.Save(); Rebuild(); });
+            idleSw.IsEnabled = C.S.TrayMode || C.TrayActive || C.S.IdleUpdate;
+            tray.Children.Add(idleSw);
+            tray.Children.Add(Ui.Small("Off by default. Hallow Setup can start Hallow Updates in tray mode with Windows. Update while idle needs tray mode; it stops as soon as you come back or a game starts, never accepts an agreement, and leaves out Hallow apps and apps winget keeps for explicit targeting."));
             sp.Children.Add(Ui.Card(tray));
             var ig = new StackPanel();
             ig.Children.Add(Ui.Label("IGNORED  ·  " + C.S.Ignored.Count));
@@ -526,6 +554,7 @@ namespace HallowUpdates
             var about = new StackPanel();
             about.Children.Add(Ui.Label("ABOUT"));
             about.Children.Add(Wrap("Hallow Updates " + Program.Version + " - every app update in one place, using Windows' own winget" + (string.IsNullOrEmpty(C.WingetVersion) ? "" : " (" + C.WingetVersion + ")") + ". Nothing leaves this PC; other Hallow apps only see counts.", "Text"));
+            about.Children.Add(Ui.Small(C.Last != null && C.Last.FromJson ? "winget's list is read as JSON (upgrade --output json)." : "winget's list is read from its table" + (C.W.JsonSupport == true ? " (JSON wasn't readable this time)." : " - this winget has no JSON output for upgrade yet.")));
             var ub = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
             var upd = C.HasUpdate ? Ui.Btn("Update now", null, () => C.InstallUpdate(this)) : Ui.Ghost("Check for updates", null, () => C.CheckForUpdate(true));
             upd.Margin = new Thickness(0, 0, 8, 0); ub.Children.Add(upd);

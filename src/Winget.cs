@@ -1,6 +1,8 @@
 // Hallow Updates - everything about winget.exe (Windows' App Installer): finding it, the commands it is given, reading its
 // "winget upgrade" table, spotting source / package agreements, and turning its exit codes and messages into results.
-// winget has no JSON for "upgrade" in most versions, so the table is read by the header's column positions in DISPLAY cells (East
+// v1.2: when the installed winget lists "--output json" for "upgrade" (found from "winget upgrade --help", read only) the JSON is
+// read instead, and the table stays the fallback (also used whenever the JSON can't be read). Older wingets have no JSON for
+// "upgrade", so the table is read by the header's column positions in DISPLAY cells (East
 // Asian wide characters count two, like winget counts them), with a token fallback for rows that don't line up. It handles names
 // winget cut short ("..."), the "x upgrades available" footer, the "explicit targeting" section, and the pins / unknown-version notes.
 // SAFETY: Hallow Updates never adds --accept-source-agreements or --accept-package-agreements by itself - only the button the user
@@ -25,6 +27,7 @@ namespace HallowUpdates
         public Section Section;
         public long SizeBytes = -1;                 // winget's table has no size: -1 = not known
         public bool IsHallow; public string HallowName, Repo; public bool HallowNeedsWindow;
+        public string ReleaseNotesUrl;              // v1.2: from "winget show" when the manifest has one
         public bool NameCut { get { return Name != null && Name.EndsWith("…"); } }
         public bool IdCut { get { return Id != null && Id.EndsWith("…"); } }
         public bool UnknownVersion { get { return string.Equals(Version, "Unknown", StringComparison.OrdinalIgnoreCase); } }
@@ -50,6 +53,7 @@ namespace HallowUpdates
         public Agreement SourceAgreement;
         public int ExitCode;
         public DateTime When = DateTime.Now;
+        public bool FromJson;                       // v1.2: read from "upgrade --output json" (else the table)
     }
 
     // ---- running a program (behind an interface: tests and --snap use fakes; the real one refuses in test mode)
@@ -135,6 +139,26 @@ namespace HallowUpdates
             return "upgrade --id " + Q(p.Id) + " --exact" + (string.IsNullOrEmpty(p.Source) ? "" : " --source " + Q(p.Source)) + (p.UnknownVersion ? " --include-unknown" : "") +
                 " --silent --disable-interactivity" + (acceptPackage ? " --accept-package-agreements" : "");
         }
+        // v1.2: the same list as JSON (only when winget's own help says "upgrade" has --output json)
+        public static string ListJsonArgs(string source, bool includeUnknown)
+        {
+            return "upgrade --output json" + (source != null ? " --source " + Q(source) : "") + (includeUnknown ? " --include-unknown" : "") + " --disable-interactivity";
+        }
+        public const string HelpArgs = "upgrade --help";
+        // v1.2: one app's manifest for its new version (read only) - the installer URL and the release-notes link
+        public static string ShowArgs(Pkg p)
+        {
+            if (!DetailsParse.Wanted(p)) throw new ArgumentException("no full winget id");
+            return "show --id " + Q(p.Id) + " --exact" + (string.IsNullOrEmpty(p.Source) ? "" : " --source " + Q(p.Source)) +
+                (string.IsNullOrEmpty(p.Available) || p.Available.Contains("<") ? "" : " --version " + Q(p.Available)) + " --disable-interactivity";
+        }
+        public PkgDetails Show(Pkg p)
+        {
+            if (Exe == null || !DetailsParse.Wanted(p)) return null;
+            var o = R.Run(Exe, ShowArgs(p), null, 60000);
+            if (o.StartError != null || o.ExitCode != 0) return null;
+            return DetailsParse.Show(o.Text);
+        }
         public static string ExportArgs(string file) { return "export --output " + Q(file) + " --include-versions --disable-interactivity"; }
         static string Q(string s) { return "\"" + (s ?? "").Replace("\"", "") + "\""; }
 
@@ -145,10 +169,35 @@ namespace HallowUpdates
             return o.StartError == null ? (o.Text ?? "").Trim() : null;
         }
 
+        // v1.2: does this winget have JSON output for "upgrade"? null = not asked yet. Only a help line that names --output AND json counts
+        // (so an "--output <file>" option could never be mistaken for it); if the JSON then can't be read, it is switched off for good.
+        public bool? JsonSupport;
+        public static bool HelpHasJson(string help)
+        {
+            return WingetParse.Lines(help).Any(l => Regex.IsMatch(l, @"^\s*(-\w\s*,\s*)?--output\b") && l.IndexOf("json", StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+        public void DetectJson()
+        {
+            if (Exe == null) { JsonSupport = false; return; }
+            try { var o = R.Run(Exe, HelpArgs, null, 20000); JsonSupport = o.StartError == null && o.ExitCode == 0 && HelpHasJson(o.Text); }
+            catch { JsonSupport = false; }
+        }
+
         // the list of updates (read only). If a source wants its agreements accepted, the other sources are still listed (winget alone).
         public ListResult List(bool includeUnknown)
         {
             if (Exe == null) return new ListResult { WingetMissing = true };
+            if (JsonSupport == true)
+            {
+                var oj = R.Run(Exe, ListJsonArgs(null, includeUnknown), null, ListTimeout);
+                if (oj.StartError == null && WingetParse.SourceAgreement(oj.ExitCode, oj.Text) == null)
+                {
+                    var rj = WingetParse.UpgradeJson(oj.Text, oj.ExitCode, includeUnknown);
+                    if (rj != null) return rj;
+                    if (oj.ExitCode == 0) JsonSupport = false;   // it said it could, but this wasn't readable JSON: the table from now on
+                }
+                // agreements, errors and anything unclear: the table path below handles them as before
+            }
             var o = R.Run(Exe, ListArgs(null, includeUnknown), null, ListTimeout);
             if (o.StartError != null) return new ListResult { Error = "winget couldn't be started: " + o.StartError };
             var r = WingetParse.Upgrade(o.Text, o.ExitCode);
@@ -445,6 +494,71 @@ namespace HallowUpdates
         {
             var l = lines.Select(x => x.Trim()).Where(x => x.Length > 0 && !x.StartsWith("Downloading ") && !x.StartsWith("Found ") && !Regex.IsMatch(x, @"^[-\\|/]$")).LastOrDefault();
             return l == null ? null : Crash.NoPaths(l);
+        }
+
+        // ---- v1.2: "winget upgrade --output json". The exact shape isn't fixed yet, so this reads what a winget JSON list reasonably looks
+        // like: an array of packages, or an object holding one ("Upgrades" / "Packages" / "Data" / "Items" / "Results"), or "Sources":
+        // [{ "SourceName", "Packages": [...] }]. Keys are matched without case: Name / PackageName, Id / PackageIdentifier, Version /
+        // InstalledVersion, Available / AvailableVersion, Source / SourceName, RequireExplicitUpgrade / Explicit, Pinned / PinType.
+        // null = not JSON / not a list this understands (the caller falls back to the table).
+        public static ListResult UpgradeJson(string text, int exitCode, bool includeUnknown)
+        {
+            if (exitCode != 0 || string.IsNullOrWhiteSpace(text)) return null;
+            int a = text.IndexOf('{'), b = text.IndexOf('[');
+            int start = a < 0 ? b : b < 0 ? a : Math.Min(a, b); if (start < 0) return null;
+            object root;
+            try { root = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 }.DeserializeObject(text.Substring(start).Trim()); }
+            catch { return null; }
+            var r = new ListResult { ExitCode = exitCode, FromJson = true };
+            var found = new List<KeyValuePair<Dictionary<string, object>, string>>();
+            if (!Collect(root, null, found, 0)) return null;
+            foreach (var kv in found)
+            {
+                var d = kv.Key;
+                Func<string[], string> s = keys => { foreach (var k in keys) { var v = Get(d, k); if (v != null && !(v is Dictionary<string, object>) && !(v is object[])) return Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture).Trim(); } return null; };
+                Func<string[], bool> flag = keys => { foreach (var k in keys) { var v = Get(d, k); if (v is bool) return (bool)v; var t = v as string; if (t != null && t.Length > 0 && !t.Equals("false", StringComparison.OrdinalIgnoreCase) && !t.Equals("none", StringComparison.OrdinalIgnoreCase)) return true; } return false; };
+                var p = new Pkg { Name = s(new[] { "Name", "PackageName" }), Id = s(new[] { "Id", "PackageIdentifier", "PackageId" }), Version = s(new[] { "Version", "InstalledVersion" }),
+                    Available = s(new[] { "Available", "AvailableVersion", "LatestVersion" }), Source = s(new[] { "Source", "SourceName" }) ?? kv.Value };
+                if (string.IsNullOrEmpty(p.Id) || string.IsNullOrEmpty(p.Available)) continue;
+                if (string.IsNullOrEmpty(p.Name)) p.Name = p.Id;
+                if (string.IsNullOrEmpty(p.Version)) p.Version = "Unknown";
+                if (flag(new[] { "Pinned", "IsPinned", "PinType" })) { r.PinnedHidden++; continue; }
+                if (p.UnknownVersion && !includeUnknown) { r.UnknownHidden++; continue; }
+                if (flag(new[] { "RequireExplicitUpgrade", "RequiresExplicitUpgrade", "ExplicitTargeting", "Explicit" })) p.Section = Section.Explicit;
+                r.Items.Add(p);
+            }
+            r.NoUpdates = r.Items.Count == 0 && r.UnknownHidden == 0 && r.PinnedHidden == 0;
+            return r;
+        }
+        static object Get(Dictionary<string, object> d, string key)
+        {
+            foreach (var kv in d) if (string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase)) return kv.Value;
+            return null;
+        }
+        static bool IsPackage(Dictionary<string, object> d) { return Get(d, "Id") != null || Get(d, "PackageIdentifier") != null || Get(d, "PackageId") != null; }
+        // true when a package list was found (an empty one counts)
+        static bool Collect(object node, string source, List<KeyValuePair<Dictionary<string, object>, string>> into, int depth)
+        {
+            if (depth > 4) return false;
+            var arr = node as object[];
+            if (arr != null)
+            {
+                bool any = false;
+                foreach (var x in arr)
+                {
+                    var d = x as Dictionary<string, object>; if (d == null) continue;
+                    if (IsPackage(d)) { into.Add(new KeyValuePair<Dictionary<string, object>, string>(d, source)); any = true; }
+                    else if (Collect(d, source, into, depth + 1)) any = true;
+                }
+                return any || arr.Length == 0;
+            }
+            var o = node as Dictionary<string, object>; if (o == null) return false;
+            var src = (Get(o, "SourceName") ?? Get(o, "Source")) as string ?? source;
+            foreach (var k in new[] { "Upgrades", "Packages", "Data", "Items", "Results", "Sources" })
+            {
+                var v = Get(o, k); if (v is object[] && Collect(v, src, into, depth + 1)) return true;
+            }
+            return false;
         }
 
         // ---- "winget export" JSON: Sources[].Packages[].PackageIdentifier

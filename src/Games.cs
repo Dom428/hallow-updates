@@ -89,4 +89,23 @@ namespace HallowUpdates
 
     // tests and --snap
     public class FakeGames : IGameCheck { public bool On; public Func<bool> When; public bool Running() { return When != null ? When() : On; } }
+
+    // v1.2: how long since the last keyboard / mouse input on this PC (GetLastInputInfo - read only; no hook is installed)
+    public interface IIdleCheck { TimeSpan IdleFor(); }
+    public class RealIdle : IIdleCheck
+    {
+        [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+        [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+        public TimeSpan IdleFor()
+        {
+            try
+            {
+                var i = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO)) };
+                if (!GetLastInputInfo(ref i)) return TimeSpan.Zero;
+                return TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - i.dwTime));
+            }
+            catch { return TimeSpan.Zero; }
+        }
+    }
+    public class FakeIdle : IIdleCheck { public TimeSpan Idle; public Func<TimeSpan> When; public TimeSpan IdleFor() { return When != null ? When() : Idle; } }
 }
