@@ -2,6 +2,10 @@
 
 Every app update in one place, using Windows' own **winget** (App Installer). It's part of the Hallow family: a normal window, with an optional tray mode, light and dark looks with the Hallow accent, the family pipe, `status.json` (counts only), crash reports that stay on this PC, and updates from GitHub that ask first.
 
+## What's new in 1.2.2
+
+- Update prompts show the full version number (e.g. v1.4.1).
+
 ## What's new in 1.2.1
 
 - Cleaner wording: Hallow's own names on everyday screens; the parts that power it are listed under Settings > About.
