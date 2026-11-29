@@ -1,4 +1,7 @@
-HALLOW UPDATES 1.2 - every app update in one place, using Windows' own winget
+HALLOW UPDATES 1.2.1 - every app update in one place, using Windows' own winget
+
+WHAT'S NEW IN 1.2.1 - CLEANER WORDING
+- Cleaner wording: Hallow's own names on everyday screens; the parts that power it are listed under Settings > About
 
 WHAT'S NEW IN 1.2
 - Real app icons on the rows (from each app's own Windows uninstall entry; a letter tile when there's none).

@@ -2,6 +2,12 @@
 
 Every app update in one place, using Windows' own **winget** (App Installer). It's part of the Hallow family: a normal window, with an optional tray mode, light and dark looks with the Hallow accent, the family pipe, `status.json` (counts only), crash reports that stay on this PC, and updates from GitHub that ask first.
 
+## What's new in 1.2.1
+
+- Cleaner wording: Hallow's own names on everyday screens; the parts that power it are listed under Settings > About.
+  Everyday screens say "the Windows app installer" instead of winget; error messages keep the technical part after "Details:",
+  and the commands and app ids you might copy are unchanged.
+
 ## What's new in 1.2
 
 - **Real app icons** on the rows: each winget app is matched to its own entry in Windows' Uninstall list (read only) and shows

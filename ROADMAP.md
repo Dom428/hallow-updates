@@ -1,6 +1,9 @@
 # Hallow Updates - roadmap
 
-## 1.2 (this version)
+## 1.2.1 (this version)
+- Cleaner wording: Hallow's own names on everyday screens ("the Windows app installer", "the update server"); the parts that power it are listed under Settings > About
+
+## 1.2
 - Real app icons for winget rows (matched to the same app's Uninstall-key DisplayIcon; letter tile otherwise)
 - Download sizes where winget can tell (`winget show` installer URL + one HEAD request), shown only when known
 - Per-app notes: a release-notes link from `winget show` when the manifest has one

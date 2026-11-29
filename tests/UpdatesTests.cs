@@ -145,6 +145,7 @@ namespace HallowUpdates.Tests
             var sp = ById(r, "9NCBCSZSJRSB");
             Ok(sp != null && sp.IsStore && sp.SourceLabel == "Microsoft Store", "msstore row: Microsoft Store source");
             Ok(ById(r, "Mozilla.Firefox").Source == "winget" && ById(r, "Mozilla.Firefox").Available == "145.0", "winget row: source and versions");
+            Ok(Pkg.SourceName("winget") == "App installer" && Pkg.SourceName("msstore") == "Microsoft Store" && Pkg.SourceName("mysource") == "mysource" && ById(r, "Mozilla.Firefox").SourceLabel == "App installer" && Winget.UpgradeArgs(ById(r, "Mozilla.Firefox"), false).Contains("--source \"winget\""), "1.2.1: plain source names on screen, the real source name in the command");
             var cut = r.Items.FirstOrDefault(p => p.IdCut);
             Ok(cut != null && cut.Id == "Contoso.VeryLongApplicationNa\u2026" && !Controller.CanUpdate(cut), "an id cut short is marked and can't be updated by itself");
             WingetParse.ApplyFullIds(new List<Pkg> { cut }, WingetParse.ExportIds("{\"Sources\":[{\"Packages\":[{\"PackageIdentifier\":\"Contoso.VeryLongApplicationName\"},{\"PackageIdentifier\":\"Mozilla.Firefox\"}]}]}"));
@@ -606,7 +607,10 @@ namespace HallowUpdates.Tests
             Ok(fr.Calls.Count == 0, "asked once per app version");
             var w = new MainWindow(c); c.Win = w; w.Go("updates");
             var t = Texts(w);
-            Ok(t.Contains("Mozilla.Firefox  ·  winget  ·  74 MB download") && !t.Contains("CinderStudios.Cinders  ·  winget  ·") , "the row shows the size only when known");
+            Ok(t.Contains("Mozilla.Firefox  ·  App installer  ·  74 MB download") && !t.Contains("CinderStudios.Cinders  ·  App installer  ·") , "the row shows the size only when known");
+            w.Go("settings"); var ts = Texts(w);
+            Ok(ts.Contains("WHAT POWERS HALLOW UPDATES") && ts.Contains("Font Awesome Free") && ts.Contains("GitHub releases") && ts.Contains("Windows' App Installer") && !ts.Contains("using Windows' own winget"), "1.2.1: Settings > About lists what powers Hallow Updates; the everyday line uses Hallow's wording");
+            w.Go("updates");
             var rn = Tree(w).OfType<System.Windows.Controls.Button>().Where(b => (b.ToolTip as string ?? "").StartsWith("Release notes")).ToList();
             Ok(rn.Count == 4, "a release-notes button only where the manifest has a link");
             c.S.ShowDetails = false; c.ApplyDetails(c.Last.Items); w.Go("updates");

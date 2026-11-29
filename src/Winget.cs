@@ -33,7 +33,14 @@ namespace HallowUpdates
         public bool UnknownVersion { get { return string.Equals(Version, "Unknown", StringComparison.OrdinalIgnoreCase); } }
         public bool IsStore { get { return string.Equals(Source, "msstore", StringComparison.OrdinalIgnoreCase); } }
         public string Key { get { return (IsHallow ? "hallow:" + HallowName : Id) ?? ""; } }
-        public string SourceLabel { get { return IsHallow ? "Hallow" : IsStore ? "Microsoft Store" : string.IsNullOrEmpty(Source) ? "winget" : Source; } }
+        public string SourceLabel { get { return IsHallow ? "Hallow" : SourceName(Source); } }
+        // 1.2.1: a source as people read it - the Windows app installer's own catalog ("winget") and the Microsoft Store ("msstore")
+        // get plain names; a source the user added keeps its own name. Display only: commands always use the real source name.
+        public static string SourceName(string source)
+        {
+            if (string.IsNullOrEmpty(source) || string.Equals(source, "winget", StringComparison.OrdinalIgnoreCase)) return "App installer";
+            return string.Equals(source, "msstore", StringComparison.OrdinalIgnoreCase) ? "Microsoft Store" : source;
+        }
         public Pkg Copy() { return (Pkg)MemberwiseClone(); }
     }
 
@@ -76,7 +83,7 @@ namespace HallowUpdates
                     DataReceivedEventHandler h = (s, e) => { if (e.Data == null) return; lock (gate) sb.Append(e.Data).Append('\n'); if (line != null) try { line(e.Data); } catch { } };
                     p.OutputDataReceived += h; p.ErrorDataReceived += h;
                     p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine();
-                    if (!p.WaitForExit(timeoutMs <= 0 ? -1 : timeoutMs)) { o.StartError = "winget didn't answer in time."; try { p.Kill(); } catch { } return o; }
+                    if (!p.WaitForExit(timeoutMs <= 0 ? -1 : timeoutMs)) { o.StartError = "no answer in time."; try { p.Kill(); } catch { } return o; }
                     p.WaitForExit();
                     o.ExitCode = p.ExitCode;
                 }
@@ -123,7 +130,7 @@ namespace HallowUpdates
             catch { }
             return null;
         }
-        public const string MissingHelp = "Hallow Updates uses winget, which comes with Windows' \"App Installer\". It isn't on this PC (or is switched off). " +
+        public const string MissingHelp = "Hallow Updates uses the Windows app installer, which comes with Windows' \"App Installer\". It isn't on this PC (or is switched off). " +
             "Open the Microsoft Store, search for \"App Installer\" (by Microsoft Corporation), and install or update it - then press Check again. Hallow Updates downloads nothing itself.";
 
         // ---- the commands (all built here, so tests can see exactly what is run)
@@ -199,7 +206,7 @@ namespace HallowUpdates
                 // agreements, errors and anything unclear: the table path below handles them as before
             }
             var o = R.Run(Exe, ListArgs(null, includeUnknown), null, ListTimeout);
-            if (o.StartError != null) return new ListResult { Error = "winget couldn't be started: " + o.StartError };
+            if (o.StartError != null) return new ListResult { Error = "The Windows app installer couldn't be started. Details: winget: " + o.StartError };
             var r = WingetParse.Upgrade(o.Text, o.ExitCode);
             if (r.SourceAgreement != null && !string.Equals(r.SourceAgreement.Source, "winget", StringComparison.OrdinalIgnoreCase))
             {
@@ -217,15 +224,15 @@ namespace HallowUpdates
         {
             if (Exe == null) return new ListResult { WingetMissing = true };
             var o = R.Run(Exe, AcceptSourceArgs(source), null, ListTimeout);
-            if (o.StartError != null) return new ListResult { Error = "winget couldn't be started: " + o.StartError };
+            if (o.StartError != null) return new ListResult { Error = "The Windows app installer couldn't be started. Details: winget: " + o.StartError };
             return WingetParse.Upgrade(o.Text, o.ExitCode);
         }
         public UpdateResult Upgrade(Pkg p, bool acceptPackage, Action<string> progress)
         {
-            if (Exe == null) return new UpdateResult { Outcome = Outcome.Failed, Message = "winget isn't installed." };
-            if (p.IdCut) return new UpdateResult { Outcome = Outcome.Failed, Message = "winget cut this app's id short, so it can't be targeted exactly. Update it with winget in a terminal." };
+            if (Exe == null) return new UpdateResult { Outcome = Outcome.Failed, Message = "The Windows app installer isn't on this PC." };
+            if (p.IdCut) return new UpdateResult { Outcome = Outcome.Failed, Message = "The Windows app installer cut this app's id short, so it can't be targeted exactly. Update it in a terminal instead. Details: winget upgrade" };
             var o = R.Run(Exe, UpgradeArgs(p, acceptPackage), l => { var t = WingetParse.ProgressLine(l); if (t != null && progress != null) progress(t); }, 0);
-            if (o.StartError != null) return new UpdateResult { Outcome = Outcome.Failed, Message = "winget couldn't be started: " + o.StartError };
+            if (o.StartError != null) return new UpdateResult { Outcome = Outcome.Failed, Message = "The Windows app installer couldn't be started. Details: winget: " + o.StartError };
             return WingetParse.Classify(o.ExitCode, o.Text);
         }
         // full ids for rows whose id winget cut short: "winget export" (read only) lists every installed package's full id
@@ -400,7 +407,7 @@ namespace HallowUpdates
         {
             var hex = Regex.Match(string.Join("\n", lines), @"0x[0-9a-fA-F]{8}\s*:\s*(.+)");
             var msg = hex.Success ? hex.Groups[1].Value.Trim() : lines.Where(x => x.Trim().Length > 0).Select(x => x.Trim()).LastOrDefault();
-            return "winget couldn't list updates" + (msg != null ? ": " + Crash.NoPaths(msg) : "") + " (" + WingetCodes.Hex(exit) + ").";
+            return "The Windows app installer couldn't list updates. Details: winget" + (msg != null ? ": " + Crash.NoPaths(msg) : "") + " (" + WingetCodes.Hex(exit) + ").";
         }
 
         // ---- agreements
@@ -424,7 +431,7 @@ namespace HallowUpdates
                 }
                 a.Text = string.Join("\n", block).Trim();
             }
-            else a.Text = "winget says the source agreements haven't been accepted yet.";
+            else a.Text = "The Windows app installer says the source agreements haven't been accepted yet.";
             foreach (Match u in Regex.Matches(a.Text, @"https?://[^\s""')]+")) a.Links.Add(u.Value.TrimEnd('.', ','));
             return a;
         }
@@ -470,23 +477,23 @@ namespace HallowUpdates
             Func<string, bool> says = rx => Regex.IsMatch(all, rx, RegexOptions.IgnoreCase);
             var pa = PackageAgreement(exit, text); if (pa != null) { r.Outcome = Outcome.PackageAgreement; r.Agreement = pa; r.Message = "This app asks you to accept its license first."; return r; }
             var sa = exit == WingetCodes.SourceAgreements || says("source agreements were not agreed") ? SourceAgreement(exit, text) : null;
-            if (sa != null) { r.Outcome = Outcome.SourceAgreement; r.Agreement = sa; r.Message = "The " + sa.Source + " source asks you to accept its agreements first."; return r; }
+            if (sa != null) { r.Outcome = Outcome.SourceAgreement; r.Agreement = sa; r.Message = "The " + Pkg.SourceName(sa.Source) + " source asks you to accept its agreements first."; return r; }
             if (exit == WingetCodes.RebootToFinish || exit == WingetCodes.RebootInitiated || (exit == 0 && says("Restart your PC to finish"))) { r.Outcome = Outcome.OkRestart; r.Message = "Updated - restart Windows to finish."; return r; }
             if (exit == 0) { r.Outcome = Outcome.Ok; r.Message = says("Successfully installed") ? "Updated." : r.Message ?? "Updated."; return r; }
             if (exit == WingetCodes.UpdateNotApplicable || exit == WingetCodes.NoApplicationsFound || says("No applicable upgrade found|No available upgrade found|No newer package versions"))
-            { r.Outcome = Outcome.NotApplicable; r.Message = "Nothing to update any more (already up to date, or winget no longer offers it)."; return r; }
+            { r.Outcome = Outcome.NotApplicable; r.Message = "Nothing to update any more (already up to date, or the Windows app installer no longer offers it)."; return r; }
             if (exit == WingetCodes.Cancelled || says("operation was canceled by the user|The operation was cancelled by the user"))
             { r.Outcome = Outcome.AdminDeclined; r.Message = "Windows' admin prompt was declined, so it wasn't updated."; return r; }
             if (exit == WingetCodes.RequiresAdmin || exit == WingetCodes.AccessDenied || exit == WingetCodes.ElevationRequired || says("requires administrator|Access is denied|administrator privileges"))
             { r.Outcome = Outcome.NeedsAdmin; r.Message = "Needs admin: this installer works machine-wide. Run it again and accept Windows' admin prompt (Hallow Updates never elevates by itself)."; return r; }
             if (exit == WingetCodes.InUse || exit == WingetCodes.FileInUse || exit == WingetCodes.InUseByApp || says("currently running|being used"))
             { r.Outcome = Outcome.InUse; r.Message = "The app is open - close it and try again."; return r; }
-            if (exit == WingetCodes.PackageIsPinned || says("pin that prevents upgrade")) { r.Outcome = Outcome.Pinned; r.Message = "Pinned in winget (winget pin) - not updated."; return r; }
+            if (exit == WingetCodes.PackageIsPinned || says("pin that prevents upgrade")) { r.Outcome = Outcome.Pinned; r.Message = "Pinned in the Windows app installer - not updated. Details: winget pin"; return r; }
             if (exit == WingetCodes.CtrlSignal || exit == WingetCodes.CancelledByUser) { r.Outcome = Outcome.Cancelled; r.Message = "Cancelled."; return r; }
             if (exit == WingetCodes.NoNetwork || exit == WingetCodes.DownloadFailed) { r.Outcome = Outcome.Failed; r.Message = "The download failed - check the internet connection and try again."; return r; }
             if (exit == WingetCodes.RebootForInstall) { r.Outcome = Outcome.Failed; r.Message = "Restart Windows, then try again."; return r; }
             r.Outcome = Outcome.Failed;
-            if (string.IsNullOrEmpty(r.Message)) r.Message = "winget stopped with " + WingetCodes.Hex(exit) + ".";
+            if (string.IsNullOrEmpty(r.Message)) r.Message = "The Windows app installer stopped. Details: winget " + WingetCodes.Hex(exit) + ".";
             else if (exit != 0 && r.Message.IndexOf("0x", StringComparison.OrdinalIgnoreCase) < 0 && !Regex.IsMatch(r.Message, @"exit code:?\s*-?\d+")) r.Message += " (" + WingetCodes.Hex(exit) + ")";
             return r;
         }
