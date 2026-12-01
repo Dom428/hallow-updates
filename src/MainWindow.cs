@@ -523,6 +523,14 @@ namespace HallowUpdates
             sp.Children.Add(Ui.Card(chk));
             var tray = new StackPanel();
             tray.Children.Add(Ui.Label("TRAY"));
+            // v1.3: the user's Run key "HallowUpdates" = "<exe>" --tray - the same switch as Hallow Setup's (off until you turn it on)
+            var sww = Ui.Switch("Start Hallow Updates in the tray with Windows (it checks once a day and never during a game - no window at sign-in)", C.StartsWithWindows, v => { C.SetStartWithWindows(v); Rebuild(); });
+            sww.IsEnabled = C.RunKey != null; AutomationName(sww, "Start Hallow Updates in the tray with Windows");
+            tray.Children.Add(sww);
+            if (C.StartsWithWindows && StartWithWindows.OtherCopy(C.RunKey, C.StartupExe))
+            {
+                var oc = Ui.Small("Windows starts a copy of Hallow Updates from another folder. Turn this off and on again to start this copy instead."); oc.Margin = new Thickness(0, 0, 0, 6); tray.Children.Add(oc);
+            }
             tray.Children.Add(Ui.Switch("Keep running in the tray when the window closes", C.S.TrayMode, v =>
             {
                 C.S.TrayMode = v; C.S.Save();
@@ -534,7 +542,7 @@ namespace HallowUpdates
             var idleSw = Ui.Switch("Update while idle: when nobody has used the PC for " + Controller.IdleMinutes + " minutes, update the apps that updated fine here before - one at a time, never during a game - then tell me what happened", C.S.IdleUpdate, v => { C.S.IdleUpdate = v; C.S.Save(); Rebuild(); });
             idleSw.IsEnabled = C.S.TrayMode || C.TrayActive || C.S.IdleUpdate;
             tray.Children.Add(idleSw);
-            tray.Children.Add(Ui.Small("Off by default. Hallow Setup can start Hallow Updates in tray mode with Windows. Update while idle needs tray mode; it stops as soon as you come back or a game starts, never accepts an agreement, and leaves out Hallow apps and apps the app installer keeps for explicit targeting."));
+            tray.Children.Add(Ui.Small("Off by default. Start with Windows is one entry in your own startup list (no admin) - Hallow Setup shows the same switch, and uninstalling removes it. Update while idle needs tray mode; it stops as soon as you come back or a game starts, never accepts an agreement, and leaves out Hallow apps and apps the app installer keeps for explicit targeting."));
             sp.Children.Add(Ui.Card(tray));
             var ig = new StackPanel();
             ig.Children.Add(Ui.Label("IGNORED  ·  " + C.S.Ignored.Count));
@@ -573,7 +581,8 @@ namespace HallowUpdates
             "App updates: winget, Windows' App Installer from Microsoft (it only lists updates until you press Update). Each installer comes from its publisher or the Microsoft Store.",
             "Hallow apps: Hallow Setup, which checks each Hallow app's GitHub release.",
             "Download sizes and release notes: winget show, plus one size-only request (HEAD) to the download server.",
-            "App icons: each app's own icon from Windows' list of installed apps (read only).",
+            "App icons: each app's own icon from Windows' list of installed apps (read only); Microsoft Store apps show their package's own logo (Windows' list of app packages, read only).",
+            "Start with Windows: one value in your own startup list (HKCU Run), only when you turn it on.",
             "Game check: Windows' full-screen state and game library folders (Steam, Xbox, Epic, Riot, EA, Ubisoft).",
             "Updates to Hallow Updates: GitHub releases, checked with SHA-256 before installing.",
             "Icons: Font Awesome Free (CC BY 4.0, licence in FontAwesome-LICENSE.txt)." };

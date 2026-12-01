@@ -5,6 +5,7 @@
 //   HallowUpdates.exe --tray             tray mode for this run: no window at start, a daily check (never during a game), one quiet
 //                                        notification when updates are available. Off by default; Hallow Setup can start it with Windows.
 //                                        v1.2: optional "update while idle" (off by default) and a restart reminder.
+//                                        v1.3: Settings > Tray can start it like this with Windows (HKCU Run, off by default).
 //   HallowUpdates.exe --cmd <line>       a family-pipe command (ping / status / open / check / menu / invoke / quit)
 //   HallowUpdates.exe --snap <folder>    PNGs of every page, dark and light, from a made-up PC (fake winget - nothing is run)
 // Never elevates by itself, never accepts an agreement by itself, never updates while a full-screen game runs.
@@ -25,14 +26,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Updates")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("Every app update in one place, using Windows' own app installer")]
-[assembly: AssemblyVersion("1.2.2.0")]
-[assembly: AssemblyFileVersion("1.2.2.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace HallowUpdates
 {
     public static class Program
     {
-        public const string Version = "1.2.2";
+        public const string Version = "1.3";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -69,12 +70,14 @@ namespace HallowUpdates
             {
                 c = new Controller(new Winget(Demo.Runner(File.Exists(Path.Combine(Paths.TestDir, "store-agreement"))), "winget.exe"), Demo.Hallow(), new FakeGames(), startS, false);
                 c.Uninstall = Demo.Uninstall(); c.IconLoader = new FakeIconLoader(); c.Sizes = Demo.Sizes(); c.Idle = new FakeIdle();
+                c.StoreApps = Demo.StorePackages(); c.RunKey = new FileRunKey(Path.Combine(Paths.TestDir, "run-key.json"));   // v1.3: never the real Run key
             }
             else
             {
                 var runner = new RealRunner();
                 c = new Controller(new Winget(runner, Winget.Find()), new RealHallowSource(runner, HallowApps.FindSetup()), new RealGames(), startS, false);
                 c.Uninstall = new RealUninstall(); c.IconLoader = new RealIconLoader(); c.Sizes = new RealSizeProbe(); c.Idle = new RealIdle();
+                c.StoreApps = new RealStorePackages(); c.RunKey = new RealRunKey();
             }
             c.Start(tray || startS.TrayMode, !tray);
             app.Run();
@@ -214,6 +217,18 @@ namespace HallowUpdates
         }
         // ================================================================ v1.2: icons, download sizes, release notes (all read only)
         public IUninstallSource Uninstall; public IIconLoader IconLoader; public ISizeProbe Sizes; public IIdleCheck Idle;
+        public IStorePackages StoreApps;   // v1.3: Store rows' logos
+        public IRunKey RunKey;             // v1.3: Start with Windows (the user's Run key; a stand-in in tests, test mode and --snap)
+        public string StartupExe = Program.ExePath;
+        public bool StartsWithWindows { get { return StartWithWindows.IsOn(RunKey); } }
+        // the switch in Settings > Tray: writes / removes "HallowUpdates" = "<exe>" --tray (null = done, else a sentence)
+        public string SetStartWithWindows(bool on)
+        {
+            var err = StartWithWindows.Set(RunKey, on, StartupExe);
+            if (err != null) Message = err;
+            Fire();
+            return err;
+        }
         readonly Dictionary<string, ImageSource> icons = new Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);      // app key -> icon
         readonly Dictionary<string, ImageSource> iconFiles = new Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);  // "path|index" -> icon or null
         readonly Dictionary<string, PkgDetails> details = new Dictionary<string, PkgDetails>(StringComparer.OrdinalIgnoreCase);      // "id|new version"
@@ -222,14 +237,20 @@ namespace HallowUpdates
         // each listed app -> its Uninstall entry -> its DisplayIcon (a worker thread in the app; directly in tests and --snap)
         public int LoadIcons(List<Pkg> pkgs)
         {
-            if (Uninstall == null || IconLoader == null || pkgs == null) return 0;
-            List<UninstallEntry> entries; try { entries = Uninstall.Entries(); } catch { return 0; }
+            if ((Uninstall == null && StoreApps == null) || IconLoader == null || pkgs == null) return 0;
+            List<UninstallEntry> entries = null; try { if (Uninstall != null) entries = Uninstall.Entries(); } catch { }
+            // v1.3: Microsoft Store rows - the package's own logo (asked only when there's a Store row)
+            List<StorePackage> store = null; if (StoreApps != null && pkgs.Any(p => p.IsStore && !p.IsHallow)) { try { store = StoreApps.Packages(); } catch { } }
+            if (entries == null && store == null) return 0;
             int n = 0;
             foreach (var p in pkgs)
             {
                 if (p.IsHallow || exiting) continue;
-                var e = AppIcons.Match(p, entries); if (e == null) continue;
-                int idx; var path = AppIcons.ParseDisplayIcon(e.DisplayIcon, out idx); if (path == null) continue;
+                string path = null; int idx = 0;
+                var sp = p.IsStore ? StoreIcons.Match(p, store) : null;
+                if (sp != null) path = sp.LogoPath;
+                else { var e = AppIcons.Match(p, entries); if (e != null) path = AppIcons.ParseDisplayIcon(e.DisplayIcon, out idx); }   // a Store app with a classic installer has an Uninstall entry
+                if (path == null) continue;
                 var k = path + "|" + idx; ImageSource img; bool have;
                 lock (iconFiles) have = iconFiles.TryGetValue(k, out img);
                 if (!have) { try { img = IconLoader.Load(path, idx, AppIcons.Size); } catch { img = null; } lock (iconFiles) iconFiles[k] = img; }
@@ -532,6 +553,7 @@ namespace HallowUpdates
                 { "paused", q != null && q.Paused }, { "waitingForGame", q != null && q.WaitingForGame }, { "gameRunning", GameNow },
                 { "historyEntries", History.Entries.Count }, { "trayMode", TrayActive },
                 { "idleUpdate", S.IdleUpdate }, { "updatingWhileIdle", Busy && q.Idle }, { "restartNeeded", RestartNeeded },
+                { "startWithWindows", StartsWithWindows },   // v1.3
                 { "look", Look.IsLight ? "light" : "dark" }, { "lastCrash", Crash.Last().HasValue ? Family.Time(Crash.Last().Value) : null } });
         }
         public void WriteStatus(bool force)

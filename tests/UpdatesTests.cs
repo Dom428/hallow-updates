@@ -71,6 +71,8 @@ namespace HallowUpdates.Tests
                 IdleRun();
                 RestartReminder();
                 NewSettingsAndUi();
+                StartupSwitch();
+                StoreLogos();
             }
             catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }
             Family.Stopping = true;
@@ -816,6 +818,134 @@ namespace HallowUpdates.Tests
             }
             Ok(true, "every page builds with icons, sizes and idle (light and dark)");
             w.ClosingForQuit = true; w.Close();
+        }
+
+        // ================================================================ v1.3
+        static System.Windows.Controls.CheckBox SwitchNamed(Window w, string name)
+        {
+            return Tree(w).OfType<System.Windows.Controls.CheckBox>().FirstOrDefault(x => System.Windows.Automation.AutomationProperties.GetName(x) == name);
+        }
+        static void StartupSwitch()
+        {
+            bool threw = true;
+            foreach (var a in new Action[] { () => new RealRunKey().Get("HallowUpdates"), () => new RealRunKey().Set("HallowUpdates", "x"), () => new RealRunKey().Delete("HallowUpdates") })
+            { try { a(); threw = false; } catch (InvalidOperationException) { } }
+            Ok(threw, "the real Run key is never read or written in test mode");
+            var file = Path.Combine(Dir, "run-key-test.json");
+            var k = new FileRunKey(file);
+            var c = Demo12(false, null); c.RunKey = k; c.StartupExe = @"C:\Demo\Programs\Hallow Updates\HallowUpdates.exe";
+            Ok(!c.StartsWithWindows && !File.Exists(file) && c.StatusJson().Contains("\"startWithWindows\":false"), "Start with Windows is off by default (nothing written)");
+            Ok(c.SetStartWithWindows(true) == null && k.Get("HallowUpdates") == "\"C:\\Demo\\Programs\\Hallow Updates\\HallowUpdates.exe\" --tray", "on: HallowUpdates = \"<exe>\" --tray (the value Hallow Setup writes and the uninstaller removes)");
+            Ok(c.StartsWithWindows && c.StatusJson().Contains("\"startWithWindows\":true") && new FileRunKey(file).Get("HallowUpdates") != null, "on: kept in the (stand-in) key, status.json says so");
+            Ok(c.SetStartWithWindows(false) == null && k.Get("HallowUpdates") == null && !c.StartsWithWindows, "off: the value is removed");
+            Ok(c.SetStartWithWindows(false) == null, "off twice: fine");
+            k.Set("Other", "x"); c.SetStartWithWindows(true); c.SetStartWithWindows(false);
+            Ok(k.Get("Other") == "x", "only its own value is touched");
+            Ok(StartWithWindows.ExeOf("\"C:\\A B\\HallowUpdates.exe\" --tray") == "C:\\A B\\HallowUpdates.exe" && StartWithWindows.ExeOf("C:\\X\\HallowUpdates.exe --tray") == "C:\\X\\HallowUpdates.exe" && StartWithWindows.ExeOf("") == null, "the exe a Run value starts");
+            k.Set("HallowUpdates", "\"C:\\Elsewhere\\HallowUpdates.exe\" --tray");
+            Ok(c.StartsWithWindows && StartWithWindows.OtherCopy(k, c.StartupExe) && !StartWithWindows.OtherCopy(k, "C:\\Elsewhere\\HallowUpdates.exe"), "a value for another copy still counts as on, and is noticed");
+            var c0 = Demo12(false, null); c0.RunKey = null;
+            Ok(c0.SetStartWithWindows(true) != null && !c0.StartsWithWindows, "no key: a sentence, no crash");
+            Ok(StartWithWindows.Set(new ThrowingRunKey(), true, "C:\\x.exe").StartsWith("Windows didn't take the change"), "Windows refuses: says so");
+            // the switch in Settings > Tray
+            k.Delete("HallowUpdates");
+            var w = new MainWindow(c); c.Win = w; w.Go("settings");
+            var sw = SwitchNamed(w, "Start Hallow Updates in the tray with Windows");
+            Ok(sw != null && sw.IsChecked == false && sw.IsEnabled && Texts(w).Contains("Start Hallow Updates in the tray with Windows"), "Settings > Tray: the switch, off");
+            sw.IsChecked = true; sw.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Ok(k.Get("HallowUpdates") == StartWithWindows.Command(c.StartupExe), "turning the switch on writes the value");
+            sw = SwitchNamed(w, "Start Hallow Updates in the tray with Windows");
+            Ok(sw != null && sw.IsChecked == true, "the page shows it on");
+            k.Set("HallowUpdates", "\"C:\\Elsewhere\\HallowUpdates.exe\" --tray"); w.Go("settings");
+            Ok(Texts(w).Contains("from another folder"), "another copy: the page says so");
+            sw = SwitchNamed(w, "Start Hallow Updates in the tray with Windows");
+            sw.IsChecked = false; sw.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Ok(k.Get("HallowUpdates") == null, "turning it off removes the value");
+            foreach (var light in new[] { true, false }) { Look.IsLight = light; Program.LoadTheme(Application.Current); w.Go("settings"); }
+            Ok(true, "Settings builds with the switch (light and dark)");
+            w.ClosingForQuit = true; w.Close();
+            // a 1.2 settings file loads; the switch isn't a setting (the Run value is the truth), so nothing new is saved there
+            File.WriteAllText(Path.Combine(Paths.Dir, "settings.json"), "{\"Look\":\"dark\",\"TrayMode\":true,\"DailyCheck\":true,\"ShowDetails\":true,\"IdleUpdate\":false,\"Ignored\":[{\"Id\":\"A.B\",\"Name\":\"A\",\"Version\":null}]}");
+            var s12 = UpdatesSettings.Load();
+            Ok(s12.TrayMode && s12.Look == "dark" && s12.Ignored.Count == 1, "a 1.2 settings.json still loads");
+            File.Delete(Path.Combine(Paths.Dir, "settings.json"));
+            // test mode runs the app with the stand-in key in the test folder (never the real one)
+            var src = File.ReadAllText(Path.Combine(Path.GetDirectoryName(typeof(Run).Assembly.Location), "..", "src", "App.cs"));
+            Ok(src.Contains("c.RunKey = new FileRunKey(Path.Combine(Paths.TestDir, \"run-key.json\"))"), "test mode: the Run key is a file in the test folder");
+            var un = File.ReadAllText(Path.Combine(Path.GetDirectoryName(typeof(Run).Assembly.Location), "..", "package", "Uninstall.ps1"));
+            Ok(un.Contains("Remove-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name 'HallowUpdates'"), "the uninstaller removes the same value");
+            if (File.Exists(file)) File.Delete(file);
+        }
+        class ThrowingRunKey : IRunKey
+        {
+            public string Get(string n) { return null; }
+            public void Set(string n, string v) { throw new UnauthorizedAccessException("denied"); }
+            public void Delete(string n) { throw new UnauthorizedAccessException("denied"); }
+        }
+
+        static void StoreLogos()
+        {
+            Ok(StoreIcons.IdentityOf("Contoso.Music_1.2.3.0_x64__abc") == "Contoso.Music" && StoreIcons.VersionOf("Contoso.Music_1.2.3.0_x64__abc") == "1.2.3.0", "a package's identity and version from its full name");
+            var full = "Contoso.Music_1.2.3.0_x64__abc";
+            Ok(StoreIcons.IndirectString(full, "ms-resource:AppName") == "@{Contoso.Music_1.2.3.0_x64__abc?ms-resource://Contoso.Music/Resources/AppName}", "ms-resource:Name -> the indirect string");
+            Ok(StoreIcons.IndirectString(full, "ms-resource:/Strings/Title") == "@{Contoso.Music_1.2.3.0_x64__abc?ms-resource://Contoso.Music/Strings/Title}", "ms-resource:/path -> the indirect string");
+            Ok(StoreIcons.IndirectString(full, "ms-resource://Other/Res/X") == "@{Contoso.Music_1.2.3.0_x64__abc?ms-resource://Other/Res/X}" && StoreIcons.IndirectString(full, "Contoso Music") == null, "a full ms-resource uri kept; a plain name needs nothing");
+            string dn, logo;
+            var app = "<?xml version=\"1.0\"?><Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\"><Identity Name=\"Contoso.Music\"/><Properties><DisplayName>Contoso Music</DisplayName><PublisherDisplayName>Contoso</PublisherDisplayName><Logo>Assets\\StoreLogo.png</Logo></Properties></Package>";
+            Ok(StoreIcons.ParseManifest(app, out dn, out logo) && dn == "Contoso Music" && logo == "Assets\\StoreLogo.png", "manifest: display name and logo");
+            var fw = "<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\"><Properties><DisplayName>Runtime</DisplayName><Framework>true</Framework><Logo>logo.png</Logo></Properties></Package>";
+            Ok(!StoreIcons.ParseManifest(fw, out dn, out logo), "a framework package is skipped");
+            Ok(!StoreIcons.ParseManifest("<Package><Properties>", out dn, out logo) && !StoreIcons.ParseManifest(null, out dn, out logo), "a broken manifest is skipped");
+            Ok(!StoreIcons.ParseManifest("<!DOCTYPE x [<!ENTITY e SYSTEM \"file:///c:/windows/win.ini\">]><Package><Properties><DisplayName>&e;</DisplayName><Logo>a.png</Logo></Properties></Package>", out dn, out logo), "a manifest with a DTD is refused (nothing is fetched)");
+            Func<string[], Func<string, IEnumerable<string>>> files = names => d => names;
+            Ok(StoreIcons.ResolveLogo("C:\\Pkg", "Assets\\StoreLogo.png", files(new[] { "StoreLogo.png", "StoreLogo.scale-200.png" })) == "C:\\Pkg\\Assets\\StoreLogo.png", "logo: the file itself when it's there");
+            Ok(StoreIcons.ResolveLogo("C:\\Pkg", "Assets\\StoreLogo.png", files(new[] { "StoreLogo.scale-100.png", "StoreLogo.scale-200.png", "StoreLogo.scale-400_contrast-black.png", "Other.scale-400.png" })) == "C:\\Pkg\\Assets\\StoreLogo.scale-200.png", "logo: the largest scale, never a high-contrast one");
+            Ok(StoreIcons.ResolveLogo("C:\\Pkg", "Assets/Logo.png", files(new[] { "Logo.targetsize-24.png", "Logo.targetsize-48.png", "Logo.targetsize-256.png", "Logo.targetsize-48_altform-unplated.png" })) == "C:\\Pkg\\Assets\\Logo.targetsize-48.png", "logo: the target size closest above 48 px (plain before altform)");
+            Ok(StoreIcons.ResolveLogo("C:\\Pkg", "Assets\\StoreLogo.png", files(new[] { "StoreLogo.scale-100_contrast-white.png" })) == null && StoreIcons.ResolveLogo("C:\\Pkg", "..\\x.png", files(new[] { "x.png" })) == null && StoreIcons.ResolveLogo("C:\\Pkg", "C:\\x.png", files(new[] { "x.png" })) == null, "logo: nothing usable / outside the package = none");
+            // the same on real files made in the temp folder
+            var pkg = Path.Combine(Dir, "pkg demo"); Directory.CreateDirectory(Path.Combine(pkg, "Assets"));
+            foreach (var n in new[] { "StoreLogo.scale-100.png", "StoreLogo.scale-200.png", "StoreLogo.scale-200_contrast-black.png" }) File.WriteAllBytes(Path.Combine(pkg, "Assets", n), new byte[] { 1 });
+            Ok(StoreIcons.ResolveLogo(pkg, "Assets\\StoreLogo.png", d => Directory.GetFiles(d).Select(Path.GetFileName)) == Path.Combine(pkg, "Assets", "StoreLogo.scale-200.png"), "logo: found on disk (temp folder)");
+            // matching rows to packages
+            var list = Demo.StorePackages().List;
+            Func<Pkg, StorePackage> m = p => StoreIcons.Match(p, list);
+            var spotify = new Pkg { Name = "Spotify Music", Id = "9NCBCSZSJRSB", Source = "msstore", Version = "1.2.74.477.0", Available = "1.2.76.298.0" };
+            Ok(m(spotify) != null && m(spotify).Identity == "SpotifyAB.SpotifyMusic", "a Store row: its package");
+            Ok(m(new Pkg { Name = "Spotify Music", Id = "Spotify.Spotify", Source = "winget", Version = "1" }) == null, "an app installer row never takes a Store package's logo");
+            Ok(m(new Pkg { Name = "Spotify Music (Beta)", Id = "9X", Source = "msstore", Version = "1" }) != null, "the name without brackets matches too");
+            Ok(m(new Pkg { Name = "Unknown Store App", Id = "9Y", Source = "msstore", Version = "1" }) == null, "no package: no logo");
+            var two = new List<StorePackage> {
+                new StorePackage { FullName = "A.Notes_1.0.0.0_x64__a", Identity = "A.Notes", DisplayName = "Notes", Version = "1.0.0.0", LogoPath = "C:\\A\\1\\logo.png" },
+                new StorePackage { FullName = "A.Notes_2.0.0.0_x64__a", Identity = "A.Notes", DisplayName = "Notes", Version = "2.0.0.0", LogoPath = "C:\\A\\2\\logo.png" } };
+            var notes = new Pkg { Name = "Notes", Id = "9N", Source = "msstore", Version = "1.0.0.0" };
+            Ok(StoreIcons.Match(notes, two).Version == "1.0.0.0" && StoreIcons.Match(new Pkg { Name = "Notes", Id = "9N", Source = "msstore", Version = "?" }, two).Version == "2.0.0.0", "one app listed twice: the installed version, else the newest");
+            two.Add(new StorePackage { FullName = "B.Notes_5.0.0.0_x64__b", Identity = "B.Notes", DisplayName = "Notes", Version = "5.0.0.0", LogoPath = "C:\\B\\logo.png" });
+            Ok(StoreIcons.Match(notes, two) == null, "two different apps with the same name: no guess");
+            // the controller
+            bool threw = false; try { new RealStorePackages().Packages(); } catch (InvalidOperationException) { threw = true; }
+            Ok(threw, "the real package list is never read in test mode");
+            var c = Demo12(false, null); var fsp = Demo.StorePackages(); c.StoreApps = fsp;
+            var sp = c.Last.Items.First(p => p.IsStore);
+            Ok(c.LoadIcons(c.Last.Items) == 7 && c.IconFor(sp) != null && fsp.Reads == 1, "the Store row gets its logo (the other icons as before)");
+            Ok(((FakeIconLoader)c.IconLoader).Loaded.Any(x => x.StartsWith(list[0].LogoPath)), "the logo file is what's loaded");
+            var c2 = new Controller(new Winget(new FakeRunner().On("upgrade", 0, Demo.Table(true, new[] { "Demo Tool", "Demo.Tool", "1.0", "2.0", "winget" })), "winget.exe"), new FakeHallow { Present = false }, new FakeGames(), new UpdatesSettings(), true);
+            var fsp2 = new FakeStorePackages(); c2.StoreApps = fsp2; c2.IconLoader = new FakeIconLoader(); c2.CheckNow(); c2.LoadIcons(c2.Last.Items);
+            Ok(fsp2.Reads == 0, "no Store row: the package list isn't read");
+            // a Store app with a classic installer has an Uninstall entry instead
+            var c3 = new Controller(new Winget(new FakeRunner().On("upgrade", 0, Demo.Table(true, new[] { "Contoso Classic", "XPDEMO123", "1.0", "2.0", "msstore" })), "winget.exe"), new FakeHallow { Present = false }, new FakeGames(), new UpdatesSettings(), true);
+            c3.StoreApps = new FakeStorePackages(); c3.IconLoader = new FakeIconLoader();
+            c3.Uninstall = new FakeUninstall { List = { new UninstallEntry { DisplayName = "Contoso Classic", DisplayIcon = "C:\\Contoso\\classic.exe,0", DisplayVersion = "1.0" } } };
+            c3.CheckNow();
+            Ok(c3.LoadIcons(c3.Last.Items) == 1 && ((FakeIconLoader)c3.IconLoader).Loaded.Contains("C:\\Contoso\\classic.exe|0"), "a Store app without a package logo: its Uninstall entry's icon");
+            var c4 = Demo12(false, null); c4.Uninstall = null; c4.StoreApps = Demo.StorePackages();
+            Ok(c4.LoadIcons(c4.Last.Items) == 1, "Store logos work without the Uninstall list");
+            var w = new MainWindow(c); c.Win = w; w.Go("updates");
+            var imgs = Tree(w).OfType<System.Windows.Controls.Image>().Select(x => x.Source).ToList();
+            Ok(imgs.Contains(c.IconFor(sp)), "the Store row shows the logo");
+            w.ClosingForQuit = true; w.Close();
+            foreach (var n in new[] { "StoreLogo.scale-100.png", "StoreLogo.scale-200.png", "StoreLogo.scale-200_contrast-black.png" }) File.Delete(Path.Combine(pkg, "Assets", n));
+            Directory.Delete(Path.Combine(pkg, "Assets")); Directory.Delete(pkg);
+            Ok(Program.Version == "1.3" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.0.0", "version 1.3 (1.3.0.0)");
         }
     }
 }

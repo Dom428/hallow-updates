@@ -1,4 +1,9 @@
-HALLOW UPDATES 1.2.2 - every app update in one place, using Windows' own winget
+HALLOW UPDATES 1.3 - every app update in one place, using Windows' own winget
+
+WHAT'S NEW IN 1.3
+- START WITH WINDOWS (Settings > Tray, off by default): starts Hallow Updates in the tray when you sign in. It's one entry in
+  your own startup list (no admin) - the same one Hallow Setup's switch uses, and uninstalling removes it.
+- Microsoft Store apps get their own icons on the rows (the app package's logo, read only).
 
 WHAT'S NEW IN 1.2.2
 - Update prompts show the full version number (e.g. v1.4.1).
@@ -32,6 +37,7 @@ WHAT IT DOES
 - IGNORE: skip one version, or ignore an app for good. Settings lists what's ignored.
 - HISTORY: every update done, with the result.
 - TRAY (optional, off by default): keeps running in the tray, checks once a day (never during a game), and tells you quietly.
+  Settings > Tray can start it in the tray with Windows.
 
 NEEDS
 winget, which comes with Windows' "App Installer". If it's missing, Hallow Updates tells you how to get it from the

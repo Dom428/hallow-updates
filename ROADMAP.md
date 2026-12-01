@@ -1,6 +1,13 @@
 # Hallow Updates - roadmap
 
-## 1.2.1 (this version)
+## 1.3 (this version)
+- "Start Hallow Updates in the tray with Windows" in Settings > Tray (HKCU Run `HallowUpdates` = `"<exe>" --tray`, off by default; the same value as Hallow Setup's switch), `startWithWindows` in status.json
+- Icons for Microsoft Store rows: the package's own logo (Windows' app package list and its AppxManifest.xml, read only)
+
+## 1.2.2
+- Update prompts show the full version number
+
+## 1.2.1
 - Cleaner wording: Hallow's own names on everyday screens ("the Windows app installer", "the update server"); the parts that power it are listed under Settings > About
 
 ## 1.2
@@ -25,7 +32,5 @@
 - Family pipe (counts only), status.json, theme.json light / dark + accent, crash reports, self-updater, `--snap`
 
 ## Next
-- Hallow Setup: "Start Hallow Updates in the tray with Windows" (HKCU Run `--tray`) and Updates in its catalogue
-- Hallow Hub: an Updates tile (updatesAvailable, updating / waiting for a game / agreements needed) and a "Check now" action
-- Icons for Microsoft Store rows (they have no Uninstall entry - the package's own logo)
+- Hallow Setup 1.26 and Hallow Hub 2.31 pick up 1.3's `startWithWindows` / restart / idle fields (Setup and Hub already list Updates)
 - Check the JSON reader against winget's real `upgrade --output json` once it ships, and adjust the key names if needed

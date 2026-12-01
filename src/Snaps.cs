@@ -60,6 +60,10 @@ namespace HallowUpdates
                     Make(false, out c, out w);
                     c.TrayActive = true; c.S.TrayMode = true; c.S.IdleUpdate = true; w.Go("settings");
                     Save(w, dir, "settings-idle-" + tag, wide, h); Save(w, dir, "settings-idle-full-" + tag, wide, 0); Done(w);
+                    // v1.3: Start with Windows switched on (the in-memory stand-in for the Run key)
+                    Make(false, out c, out w);
+                    c.StartupExe = @"C:\Users\Demo\AppData\Local\Programs\Hallow Updates\HallowUpdates.exe"; c.SetStartWithWindows(true); c.TrayActive = true; w.Go("settings");
+                    Save(w, dir, "settings-startup-" + tag, wide, h); Save(w, dir, "settings-startup-full-" + tag, wide, 0); Done(w);
                     Make(false, out c, out w);
                     c.TrayActive = true; c.S.TrayMode = true; c.S.IdleUpdate = true;
                     foreach (var id in new[] { "Mozilla.Firefox", "7zip.7zip", "Notepad++.Notepad++" })
@@ -90,6 +94,7 @@ namespace HallowUpdates
             c = new Controller(new Winget(Demo.Runner(storeAgreement), "winget.exe"), Demo.Hallow(), new FakeGames(), new UpdatesSettings(), true);
             c.CheckNow(); c.WingetVersion = "v1.29.380";
             c.Uninstall = Demo.Uninstall(); c.IconLoader = new FakeIconLoader(); c.Sizes = Demo.Sizes(); c.Idle = new FakeIdle();
+            c.StoreApps = Demo.StorePackages(); c.RunKey = new FileRunKey(null);   // v1.3: a made-up Store logo; Start with Windows in memory only
             c.ExtrasNow();   // v1.2: made-up icons, sizes and release-notes links
             w = new MainWindow(c); c.Win = w;
         }

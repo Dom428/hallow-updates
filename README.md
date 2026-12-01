@@ -2,6 +2,16 @@
 
 Every app update in one place, using Windows' own **winget** (App Installer). It's part of the Hallow family: a normal window, with an optional tray mode, light and dark looks with the Hallow accent, the family pipe, `status.json` (counts only), crash reports that stay on this PC, and updates from GitHub that ask first.
 
+## What's new in 1.3
+
+- **Start Hallow Updates in the tray with Windows** (Settings > Tray, off by default): one value in your own startup list,
+  `HKCU\...\CurrentVersion\Run\HallowUpdates = "<exe>" --tray` - the same value Hallow Setup's switch writes and the uninstaller
+  removes, so both switches always agree. No admin. If Windows would start a copy from another folder, Settings says so.
+  `status.json` gets `startWithWindows`.
+- **Microsoft Store rows get icons**: the package's own logo, found in Windows' list of your app packages (read only) and its
+  `AppxManifest.xml` (the sharpest scale of its logo, never a high-contrast one). A Store app with a classic installer still uses
+  its Uninstall entry's icon; apps without either keep the letter tile.
+
 ## What's new in 1.2.2
 
 - Update prompts show the full version number (e.g. v1.4.1).
@@ -51,7 +61,8 @@ Every app update in one place, using Windows' own **winget** (App Installer). It
   - Failed, with winget's own message. Paths are scrubbed from it.
 - **Ignore**: skip one version (the app shows again when a newer version comes out), or ignore an app for good. Settings lists everything you ignored, with "Stop ignoring".
 - **History**: every update done, with the versions and the result (`%LOCALAPPDATA%\HallowUpdates\history.json`, newest 500).
-- **Tray mode** is optional and off by default. You turn it on with `--tray` or with Settings > "Keep running in the tray". In tray mode Hallow Updates:
+- **Tray mode** is optional and off by default. You turn it on with `--tray` or with Settings > "Keep running in the tray". Settings >
+  "Start Hallow Updates in the tray with Windows" (1.3, off by default) starts it that way when you sign in. In tray mode Hallow Updates:
   - checks once a day, and never while a game runs;
   - shows one quiet notification when updates are available, and doesn't repeat it for the same set of updates;
   - after updates that need a restart, shows "Restart Windows to finish" in its menu and reminds you once, 4 hours later
@@ -87,6 +98,14 @@ The Updates page explains that winget comes with **App Installer** from the Micr
   - Hallow Updates reads `DisplayName`, `DisplayIcon` and `DisplayVersion` from `HKLM` / `HKCU \SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall` (64- and 32-bit views). It only reads them.
   - A row matches an entry by its exact name, then by the name without versions, architecture and brackets, then (for a name winget cut short) by its prefix. When several entries match, the installed version decides. If it's still unclear, no icon is used.
   - The icon is taken from the `.ico` file, or by index from the `.exe` / `.dll`. Nothing is run.
+- **Store logos** (`src\StoreIcons.cs`, 1.3):
+  - A Microsoft Store row is matched to one of your app packages, listed (read only) under `HKCU\Software\Classes\Local Settings\
+    Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages`: its `AppxManifest.xml` gives the display name (an
+    `ms-resource:` name is read through Windows' `SHLoadIndirectString`) and `<Logo>`. Framework and resource packages are skipped.
+  - The match is the exact name, then the name without versions / architecture / brackets. Packages of one app (an old version
+    still listed) are fine - the installed version wins, else the newest; two different apps with the same name get no icon.
+  - The logo file is the `<Logo>` itself, or its sharpest `scale-*` / closest `targetsize-*` (48 px and up) variant; high-contrast
+    variants and paths outside the package are never used. No package logo: the Uninstall entry's icon, then the letter tile.
 
 ## How winget's output is read
 
@@ -125,7 +144,7 @@ The pipe is `\\.\pipe\HallowFamily.Updates.<user>`. Only this Windows user can o
 | `menu` / `invoke <id>` | Hallow Hub's menu: updates, progress, history, check, settings |
 | `quit` | `ok`, or `error busy updating` while updates are being installed |
 
-`%APPDATA%\HallowUpdates\status.json` has these fields: `app`, `version`, `updated`, `running`, `wingetFound`, `updatesAvailable`, `wingetUpdates`, `storeUpdates`, `hallowUpdates`, `explicitTargeting`, `ignored`, `ignoreRules`, `unknownVersionHidden`, `pinned`, `agreementsNeeded`, `checking`, `lastCheck`, `updating`, `queued`, `doneThisRun`, `failedThisRun`, `paused`, `waitingForGame`, `gameRunning`, `historyEntries`, `trayMode`, `idleUpdate`, `updatingWhileIdle`, `restartNeeded` (1.2), `look`, `lastCrash`.
+`%APPDATA%\HallowUpdates\status.json` has these fields: `app`, `version`, `updated`, `running`, `wingetFound`, `updatesAvailable`, `wingetUpdates`, `storeUpdates`, `hallowUpdates`, `explicitTargeting`, `ignored`, `ignoreRules`, `unknownVersionHidden`, `pinned`, `agreementsNeeded`, `checking`, `lastCheck`, `updating`, `queued`, `doneThisRun`, `failedThisRun`, `paused`, `waitingForGame`, `gameRunning`, `historyEntries`, `trayMode`, `idleUpdate`, `updatingWhileIdle`, `restartNeeded` (1.2), `startWithWindows` (1.3), `look`, `lastCrash`.
 
 ## What Hallow Hub and Hallow Setup need
 
@@ -136,7 +155,7 @@ The pipe is `\\.\pipe\HallowFamily.Updates.<user>`. Only this Windows user can o
   - Hub's own "update the family" flow can open Hallow Updates with `open updates`.
 - **Hallow Setup**:
   - Add Updates to its catalogue: repo `Dom428/hallow-updates`, exe `%LOCALAPPDATA%\Programs\Hallow Updates\HallowUpdates.exe`.
-  - Add an option "Start Hallow Updates in the tray with Windows". It writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\HallowUpdates = "<exe>" --tray`, and Hallow Updates' uninstaller already removes that value.
+  - Add an option "Start Hallow Updates in the tray with Windows". It writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\HallowUpdates = "<exe>" --tray`, and Hallow Updates' uninstaller already removes that value. From 1.3 Hallow Updates' own Settings > Tray switch writes and reads the same value, so the two always agree.
   - Keep `--list --check --json --out <file>` and `--update <App> --quiet --out <file>` (exit codes 0/1/2/3/4) as they are, because Hallow Updates uses them.
   - Setup may list "Updates" itself. Hallow Updates skips that entry, because its own updater handles it.
 
@@ -150,11 +169,11 @@ The pipe is `\\.\pipe\HallowFamily.Updates.<user>`. Only this Windows user can o
 
 ```
 .\build.ps1 -Tests        # HallowUpdates.exe + tests\UpdatesTests.exe (csc from .NET Framework 4.8, nothing to install)
-.\tests\UpdatesTests.exe  # 247 tests, all on fakes - winget, the registry's Uninstall keys and the network are never used
+.\tests\UpdatesTests.exe  # 297 tests, all on fakes - winget, the registry (Uninstall keys, app packages, the Run key) and the network are never used
 .\HallowUpdates.exe --snap snaps
 ```
 
-- **Test mode**: set `HALLOW_UPDATES_TESTDIR=<folder>`. All data then goes there, and only fakes are used: winget, Hallow Setup, the game check, the Uninstall list, the icons, the size request and the idle check. The real registry reader and size request refuse to run in test mode. Put an empty file named `store-agreement` in that folder to see the agreement flow.
+- **Test mode**: set `HALLOW_UPDATES_TESTDIR=<folder>`. All data then goes there, and only fakes are used: winget, Hallow Setup, the game check, the Uninstall list, the Store packages, the icons, the size request and the idle check; Start with Windows writes `run-key.json` in that folder instead of the Run key. The real registry readers, the real Run key and the size request refuse to run in test mode (`--snap` keeps its Run key in memory). Put an empty file named `store-agreement` in that folder to see the agreement flow.
 - **Fixtures** are in `tests\fixtures`. One is a real read-only `winget upgrade --source winget` (winget 1.29) with app names and versions only. The others are hand-made; `tools\make-fixtures.ps1` writes the table ones.
 - **Icons** come from `tools\gen-icons.ps1`, which copies Font Awesome data from the sibling Hallow repos. `tools\make-icon.ps1` draws `src\hallow.ico`.
 - **Package**: `package\` holds `INSTALL.bat` / `Install.ps1` (per user, no admin), `Uninstall.ps1`, `README.txt`, and the exe once it is built and copied there.

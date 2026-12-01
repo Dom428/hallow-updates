@@ -114,6 +114,15 @@ namespace HallowUpdates
             add("Lantern Connect", @"C:\Program Files\Lantern\missing.ico", "175.2.0.13423");
             return u;
         }
+        // v1.3: made-up Store packages (no real package list is read): Spotify's logo, plus a framework-like entry without a name
+        public static FakeStorePackages StorePackages()
+        {
+            var s = new FakeStorePackages();
+            s.List.Add(new StorePackage { FullName = "SpotifyAB.SpotifyMusic_1.2.74.477.0_x64__demo", Identity = "SpotifyAB.SpotifyMusic", DisplayName = "Spotify Music", Version = "1.2.74.477.0",
+                LogoPath = @"C:\Program Files\WindowsApps\SpotifyAB.SpotifyMusic_1.2.74.477.0_x64__demo\Assets\StoreLogo.scale-200.png" });
+            s.List.Add(new StorePackage { FullName = "Demo.Runtime_14.0.0.0_x64__demo", Identity = "Demo.Runtime", DisplayName = null, Version = "14.0.0.0", LogoPath = null });
+            return s;
+        }
         public static FakeSizeProbe Sizes()
         {
             var s = new FakeSizeProbe();
