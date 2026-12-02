@@ -73,6 +73,7 @@ namespace HallowUpdates.Tests
                 NewSettingsAndUi();
                 StartupSwitch();
                 StoreLogos();
+                OwnDialogs();
             }
             catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }
             Family.Stopping = true;
@@ -497,6 +498,46 @@ namespace HallowUpdates.Tests
             Look.IsLight = true; Program.LoadTheme(Application.Current); foreach (var page in new[] { "updates", "history", "settings", "progress" }) w.Go(page); Look.IsLight = false; Program.LoadTheme(Application.Current);
             Ok(true, "every page builds (light)");
             w.ClosingForQuit = true; w.Close();
+        }
+
+
+        // ================================================================ v1.3.1: the app's own dialogs, never Windows' message boxes
+        static void OwnDialogs()
+        {
+            var srcDir = Path.Combine(Path.GetDirectoryName(typeof(Run).Assembly.Location), "..", "src");
+            var hits = Directory.GetFiles(srcDir, "*.cs").SelectMany(f => File.ReadAllLines(f).Select((l, i) => new { f = Path.GetFileName(f), i, l }))
+                .Where(x => x.l.Contains("MessageBox.Show") && !x.l.Contains("last-resort")).Select(x => x.f + ":" + (x.i + 1)).ToList();
+            Ok(hits.Count == 0, "no MessageBox.Show in src (the app's own dialog instead)" + (hits.Count > 0 ? ": " + string.Join(", ", hits) : ""));
+            Ok(File.ReadAllText(Path.Combine(srcDir, "App.cs")).Contains("Ask.Confirm(owner, \"Update Hallow Updates\"") && File.ReadAllText(Path.Combine(srcDir, "MainWindow.cs")).Contains("\"Close and stop the rest\", \"Keep updating\", AskTone.Danger"), "the update prompt and the close-while-updating question use it");
+            foreach (var light in new[] { false, true })
+            {
+                Look.IsLight = light; Program.LoadTheme(Application.Current); var mode = light ? " (light)" : " (dark)";
+                var d = Ask.Build(new AskSpec { Title = "Close Hallow Updates?", Text = "Updates are still running.", Go = "Close and stop the rest", Stay = "Keep updating", Tone = AskTone.Danger }, true);
+                Ok(d.Focused == d.StayButton && d.Rings[d.StayButton].BorderBrush != System.Windows.Media.Brushes.Transparent && d.Rings[d.GoButton].BorderBrush == System.Windows.Media.Brushes.Transparent, "a red question focuses the safe choice" + mode);
+                var red = ((System.Windows.Media.SolidColorBrush)d.GoButton.Background).Color; Ok(red.R > 0xB0 && red.G < 0x50 && d.GoButton.Foreground == System.Windows.Media.Brushes.White, "the destructive button is red" + mode);
+                Ok(((System.Windows.Controls.TextBlock)d.GoButton.Content).Text == "Close and stop the rest" && ((System.Windows.Controls.TextBlock)d.StayButton.Content).Text == "Keep updating", "verb buttons (labels as text, never turned into icons)" + mode);
+                Ok(d.Root is System.Windows.Controls.Grid && ((System.Windows.Controls.Grid)d.Root).Background is System.Windows.Media.SolidColorBrush && ((System.Windows.Media.SolidColorBrush)((System.Windows.Controls.Grid)d.Root).Background).Color.A > 0, "over the window: a dimmed layer with the card in it" + mode);
+                Ok(Ask.KeyResult(d, System.Windows.Input.Key.Escape, d.GoButton) == false && Ask.KeyResult(d, System.Windows.Input.Key.Enter, d.StayButton) == false && Ask.KeyResult(d, System.Windows.Input.Key.Enter, d.GoButton) == true && Ask.KeyResult(d, System.Windows.Input.Key.Enter, null) == false && Ask.KeyResult(d, System.Windows.Input.Key.A, null) == null,
+                    "Esc = cancel, Enter = the focused button (the safe one when nothing is)" + mode);
+                var p = Ask.Build(new AskSpec { Title = "Update Hallow Updates", Text = "Install now?", Go = "Install now", Stay = "Not now", Tone = AskTone.Plain }, false);
+                Ok(p.Focused == p.GoButton && Ask.KeyResult(p, System.Windows.Input.Key.Enter, null) == true && p.Root == p.Card, "a plain question focuses its action; no window: the card on its own" + mode);
+                var n = Ask.Build(new AskSpec { Title = "Update Hallow Updates", Text = "Updates are still running.", Go = "Close" }, true);
+                Ok(n.StayButton == null && n.Focused == n.GoButton && Ask.KeyResult(n, System.Windows.Input.Key.Escape, null) == false, "a notice: one Close button, Esc closes" + mode);
+                n.Card.Measure(new Size(360, double.PositiveInfinity)); Ok(n.Card.DesiredSize.Width <= 360, "fits a narrow window" + mode);
+            }
+            Look.IsLight = false; Program.LoadTheme(Application.Current);
+            // modal answers go back unchanged (the hook stands in for a click)
+            var asked = new List<AskSpec>(); Ask.Answer = s => { asked.Add(s); return s.Go == "Install now"; };
+            Ok(Ask.Confirm(null, "t", "x", "Install now", "Not now", AskTone.Plain) && !Ask.Confirm(null, "t", "x", "Close and stop the rest", "Keep updating", AskTone.Danger) && asked.Count == 2, "Confirm returns the chosen button");
+            Ask.Tell(null, "t", "x"); Ok(asked.Count == 3 && asked[2].Notice && asked[2].Go == "Close", "Tell: a notice with Close");
+            Ask.Answer = null;
+            // the real modal window (see-through here): Esc answers "no", the action button "yes", and the call waits until then
+            Ask.Opening = (dw, dv) => { dw.Opacity = 0; dw.ShowActivated = false; dw.Loaded += (o, e) => dw.Dispatcher.BeginInvoke(new Action(() => dw.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(dw), 0, System.Windows.Input.Key.Escape) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent }))); };
+            var esc = Ask.Confirm(null, "t", "x", "Install now", "Not now", AskTone.Plain);
+            Ask.Opening = (dw, dv) => { dw.Opacity = 0; dw.ShowActivated = false; dw.Loaded += (o, e) => dw.Dispatcher.BeginInvoke(new Action(() => dv.GoButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)))); };
+            var go = Ask.Confirm(null, "t", "x", "Close and stop the rest", "Keep updating", AskTone.Danger);
+            Ask.Opening = null;
+            Ok(!esc && go, "the live dialog: Esc = cancel, the action button = yes (modal until answered)");
         }
 
         // ================================================================ v1.2
@@ -945,7 +986,7 @@ namespace HallowUpdates.Tests
             w.ClosingForQuit = true; w.Close();
             foreach (var n in new[] { "StoreLogo.scale-100.png", "StoreLogo.scale-200.png", "StoreLogo.scale-200_contrast-black.png" }) File.Delete(Path.Combine(pkg, "Assets", n));
             Directory.Delete(Path.Combine(pkg, "Assets")); Directory.Delete(pkg);
-            Ok(Program.Version == "1.3" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.0.0", "version 1.3 (1.3.0.0)");
+            Ok(Program.Version == "1.3.1" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.1.0", "version 1.3.1 (1.3.1.0)");
         }
     }
 }

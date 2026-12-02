@@ -1,4 +1,9 @@
-HALLOW UPDATES 1.3 - every app update in one place, using Windows' own winget
+HALLOW UPDATES 1.3.1 - every app update in one place, using Windows' own winget
+
+WHAT'S NEW IN 1.3.1
+- Hallow's own dialogs instead of Windows' plain message boxes: questions and notices appear as a card over the dimmed
+  window, light and dark, with verb buttons ("Install now" / "Not now"). Stopping updates is red and the safe choice is
+  focused; Esc cancels. Same questions, same answers.
 
 WHAT'S NEW IN 1.3
 - START WITH WINDOWS (Settings > Tray, off by default): starts Hallow Updates in the tray when you sign in. It's one entry in

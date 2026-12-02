@@ -49,7 +49,7 @@ namespace HallowUpdates
                 if (ClosingForQuit) return;
                 e.Cancel = true;
                 if (C.TrayActive) { Hide(); return; }   // tray mode: keeps running for the daily check
-                if (C.Busy && MessageBox.Show(this, "Updates are still running. Close anyway?\n\nThe app being updated right now finishes on its own; the rest are not started.", "Hallow Updates", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                if (C.Busy && !Ask.Confirm(this, "Close Hallow Updates?", "Updates are still running. The app being updated right now finishes on its own; the rest are not started.", "Close and stop the rest", "Keep updating", AskTone.Danger)) return;
                 if (C.Busy) C.CancelRest();
                 C.Quit();
             };

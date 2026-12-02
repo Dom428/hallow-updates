@@ -2,6 +2,13 @@
 
 Every app update in one place, using Windows' own **winget** (App Installer). It's part of the Hallow family: a normal window, with an optional tray mode, light and dark looks with the Hallow accent, the family pipe, `status.json` (counts only), crash reports that stay on this PC, and updates from GitHub that ask first.
 
+## What's new in 1.3.1
+
+- **Hallow's own dialogs instead of Windows' plain message boxes**: the update prompt, "Close while updating?" and notices now
+  appear as a card over the dimmed window (a small card of its own in tray mode), in light and dark, with verb buttons
+  ("Install now" / "Not now", "Close and stop the rest" / "Keep updating"). Stopping updates is red and the safe choice is
+  focused; Esc cancels, Enter picks the focused button. Same questions, same answers.
+
 ## What's new in 1.3
 
 - **Start Hallow Updates in the tray with Windows** (Settings > Tray, off by default): one value in your own startup list,

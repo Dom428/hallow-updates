@@ -35,7 +35,23 @@ namespace HallowUpdates
                     q.Items[1].State = "done"; q.Items[1].Result = new UpdateResult { Outcome = Outcome.Ok, Message = "Updated." };
                     q.Items[2].State = "running"; q.Items[2].Progress = "Downloading 12.4 MB / 31.0 MB";
                     q.Running = true; c.Queue = q; w.Go("progress");
-                    Save(w, dir, "updating-" + tag, wide, h); Done(w);
+                    Save(w, dir, "updating-" + tag, wide, h);
+                    // v1.3.1: the app's own dialogs - closing while updating (red, the safe choice focused), the update prompt, a notice
+                    Ask.SnapOver(w, new AskSpec { Title = "Close Hallow Updates?", Text = "Updates are still running. The app being updated right now finishes on its own; the rest are not started.", Go = "Close and stop the rest", Stay = "Keep updating", Tone = AskTone.Danger });
+                    Save(w, dir, "dialog-close-" + tag, wide, h); Done(w);
+                    Make(false, out c, out w); w.Go("settings");
+                    Ask.SnapOver(w, new AskSpec { Title = "Update Hallow Updates", Text = "Install Hallow Updates v1.3.2 now?\n\nIt downloads from Hallow's release page, checks the file, and reopens by itself.", Go = "Install now", Stay = "Not now" });
+                    Save(w, dir, "dialog-update-" + tag, wide, h); Done(w);
+                    Make(false, out c, out w); w.Go("updates");
+                    Ask.SnapOver(w, new AskSpec { Title = "Update Hallow Updates", Text = "Updates are still running - update Hallow Updates when they're done.", Go = "Close", Icon = "circle-info" });
+                    Save(w, dir, "dialog-notice-" + tag, wide, h); Done(w);
+                    if (wide == 1200)
+                    {
+                        // tray mode (no window to sit on): the card on its own
+                        var tw = new Window(); Ui.Prepare(tw);
+                        tw.Content = Ask.Build(new AskSpec { Title = "Update Hallow Updates", Text = "Install Hallow Updates v1.3.2 now?\n\nIt downloads from Hallow's release page, checks the file, and reopens by itself.", Go = "Install now", Stay = "Not now" }, false).Root;
+                        Snap.Save(tw, Path.Combine(dir, "dialog-tray-" + look + ".png"), 492, 0); tw.Close();
+                    }
                     // waiting for a game
                     Make(false, out c, out w);
                     q = c.MakeQueue(c.AllForUpdateAll.Take(4).Select(p => new QueueItem { P = p }));

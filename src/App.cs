@@ -26,14 +26,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Updates")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("Every app update in one place, using Windows' own app installer")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.3.1.0")]
+[assembly: AssemblyFileVersion("1.3.1.0")]
 
 namespace HallowUpdates
 {
     public static class Program
     {
-        public const string Version = "1.3";
+        public const string Version = "1.3.1";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -596,8 +596,8 @@ namespace HallowUpdates
         public void InstallUpdate(Window owner)
         {
             if (pending == null) return;
-            if (Busy) { MessageBox.Show(owner, "Updates are still running - update Hallow Updates when they're done.", "Update Hallow Updates"); return; }
-            if (MessageBox.Show(owner, "Install Hallow Updates v" + Updater.Ver(pending.Version) + " now?\n\nIt downloads from Hallow's release page, checks the file, and reopens by itself.", "Update Hallow Updates", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            if (Busy) { Ask.Tell(owner, "Update Hallow Updates", "Updates are still running - update Hallow Updates when they're done."); return; }
+            if (!Ask.Confirm(owner, "Update Hallow Updates", "Install Hallow Updates v" + Updater.Ver(pending.Version) + " now?\n\nIt downloads from Hallow's release page, checks the file, and reopens by itself.", "Install now", "Not now", AskTone.Plain)) return;
             var r = pending; UpdateText = "Updating..."; Fire();
             new Thread(() => { var err = Updater.Install(r); ui.BeginInvoke(new Action(() => { UpdateText = err ?? "Installing - Hallow Updates reopens by itself."; Fire(); })); }) { IsBackground = true }.Start();
         }
