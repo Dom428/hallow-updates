@@ -1,4 +1,7 @@
-HALLOW UPDATES 1.3.1 - every app update in one place, using Windows' own winget
+HALLOW UPDATES 1.3.2 - every app update in one place, using Windows' own winget
+
+WHAT'S NEW IN 1.3.2
+- Fixed: closing the window (the X) could make Hallow Updates crash and leave a crash report instead of quitting.
 
 WHAT'S NEW IN 1.3.1
 - Hallow's own dialogs instead of Windows' plain message boxes: questions and notices appear as a card over the dimmed

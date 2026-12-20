@@ -2,6 +2,10 @@
 
 Every app update in one place, using Windows' own **winget** (App Installer). It's part of the Hallow family: a normal window, with an optional tray mode, light and dark looks with the Hallow accent, the family pipe, `status.json` (counts only), crash reports that stay on this PC, and updates from GitHub that ask first.
 
+## What's new in 1.3.2
+
+- **Fixed: a crash on quit.** Closing the window called Quit while WPF was still closing it, and Quit closed the window again ("Cannot ... Close ... while a Window is closing"). Quit now runs right after the close, and a test closes the window the way the X does.
+
 ## What's new in 1.3.1
 
 - **Hallow's own dialogs instead of Windows' plain message boxes**: the update prompt, "Close while updating?" and notices now

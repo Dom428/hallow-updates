@@ -51,7 +51,7 @@ namespace HallowUpdates
                 if (C.TrayActive) { Hide(); return; }   // tray mode: keeps running for the daily check
                 if (C.Busy && !Ask.Confirm(this, "Close Hallow Updates?", "Updates are still running. The app being updated right now finishes on its own; the rest are not started.", "Close and stop the rest", "Keep updating", AskTone.Danger)) return;
                 if (C.Busy) C.CancelRest();
-                C.Quit();
+                Dispatcher.BeginInvoke(new Action(C.Quit));   // 1.3.2: after Closing is over - Quit closes this window itself, which WPF refuses while it is closing (the crash on quit)
             };
             KeyDown += (s, e) => { if (e.Key == Key.F5) C.Check(false, null); };
         }

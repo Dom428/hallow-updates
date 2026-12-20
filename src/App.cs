@@ -26,14 +26,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Updates")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("Every app update in one place, using Windows' own app installer")]
-[assembly: AssemblyVersion("1.3.1.0")]
-[assembly: AssemblyFileVersion("1.3.1.0")]
+[assembly: AssemblyVersion("1.3.2.0")]
+[assembly: AssemblyFileVersion("1.3.2.0")]
 
 namespace HallowUpdates
 {
     public static class Program
     {
-        public const string Version = "1.3.1";
+        public const string Version = "1.3.2";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -140,6 +140,7 @@ namespace HallowUpdates
         public string Message;
         readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
         DispatcherTimer statusSoon; string lastStatus; bool exiting;
+        public Action ShutdownApp; public bool Exiting { get { return exiting; } }   // 1.3.2: tests (closing the window without ending the test run)
 
         public Controller(Winget w, IHallowSource hallow, IGameCheck games, UpdatesSettings s, bool snap)
         {
@@ -570,7 +571,7 @@ namespace HallowUpdates
             Family.Stopping = true;
             if (TrayIcon != null) TrayIcon.Dispose();
             if (Win != null) { Win.ClosingForQuit = true; Win.Close(); }
-            Application.Current.Shutdown();
+            if (ShutdownApp != null) ShutdownApp(); else Application.Current.Shutdown();
         }
 
         // ================================================================ Hallow Updates' own updates

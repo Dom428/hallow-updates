@@ -16,7 +16,7 @@ using System.Windows.Threading;
 
 namespace HallowUpdates.Tests
 {
-    public static class Run
+    public static partial class Run
     {
         static int pass, fail;
         static void Ok(bool c, string name) { if (c) { pass++; Console.WriteLine("ok   " + name); } else { fail++; Console.WriteLine("FAIL " + name); } }
@@ -74,6 +74,7 @@ namespace HallowUpdates.Tests
                 StartupSwitch();
                 StoreLogos();
                 OwnDialogs();
+                CloseQuits();   // tests\QuitTests.cs (1.3.2: closing the window no longer crashes) - last: quitting stops the family pipe
             }
             catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }
             Family.Stopping = true;
@@ -986,7 +987,7 @@ namespace HallowUpdates.Tests
             w.ClosingForQuit = true; w.Close();
             foreach (var n in new[] { "StoreLogo.scale-100.png", "StoreLogo.scale-200.png", "StoreLogo.scale-200_contrast-black.png" }) File.Delete(Path.Combine(pkg, "Assets", n));
             Directory.Delete(Path.Combine(pkg, "Assets")); Directory.Delete(pkg);
-            Ok(Program.Version == "1.3.1" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.1.0", "version 1.3.1 (1.3.1.0)");
+            Ok(Program.Version == "1.3.2" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.2.0", "version 1.3.2 (1.3.2.0)");
         }
     }
 }
