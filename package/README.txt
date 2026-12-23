@@ -1,4 +1,12 @@
-HALLOW UPDATES 1.3.2 - every app update in one place, using Windows' own winget
+HALLOW UPDATES 1.4 - every app update in one place, using Windows' own winget
+
+WHAT'S NEW IN 1.4 - A CLEARER UPDATE LIST
+- Each update says what kind it is: a "Major update" chip when the first version number changes, otherwise "minor update",
+  "small fix" or "new release" on its second line.
+- "What's new": the app's own release notes, opened under its row, when its manifest has them (nothing new is downloaded).
+- The bottom bar adds up how much the ticked updates download (only sizes the download servers told us).
+- Search the list (Ctrl+F, Esc clears) and sort it by name, download size or biggest change.
+- Skipping a version or ignoring an app can be undone (Undo, or Ctrl+Z). Ctrl+A ticks every app shown, Ctrl+Enter updates them.
 
 WHAT'S NEW IN 1.3.2
 - Fixed: closing the window (the X) could make Hallow Updates crash and leave a crash report instead of quitting.

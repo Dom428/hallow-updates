@@ -74,6 +74,7 @@ namespace HallowUpdates.Tests
                 StartupSwitch();
                 StoreLogos();
                 OwnDialogs();
+                ClearerList();  // tests\ListTests.cs (1.4)
                 CloseQuits();   // tests\QuitTests.cs (1.3.2: closing the window no longer crashes) - last: quitting stops the family pipe
             }
             catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }
@@ -652,7 +653,7 @@ namespace HallowUpdates.Tests
             Ok(fr.Calls.Count == 0, "asked once per app version");
             var w = new MainWindow(c); c.Win = w; w.Go("updates");
             var t = Texts(w);
-            Ok(t.Contains("Mozilla.Firefox  ·  App installer  ·  74 MB download") && !t.Contains("CinderStudios.Cinders  ·  App installer  ·") , "the row shows the size only when known");
+            Ok(t.Contains("Mozilla.Firefox  ·  App installer  ·  74 MB download") && !t.Split((char)10).Any(l => l.StartsWith("CinderStudios.Cinders") && l.Contains("download")) , "the row shows the size only when known");
             w.Go("settings"); var ts = Texts(w);
             Ok(ts.Contains("WHAT POWERS HALLOW UPDATES") && ts.Contains("Font Awesome Free") && ts.Contains("GitHub releases") && ts.Contains("Windows' App Installer") && !ts.Contains("using Windows' own winget"), "1.2.1: Settings > About lists what powers Hallow Updates; the everyday line uses Hallow's wording");
             w.Go("updates");
@@ -987,7 +988,7 @@ namespace HallowUpdates.Tests
             w.ClosingForQuit = true; w.Close();
             foreach (var n in new[] { "StoreLogo.scale-100.png", "StoreLogo.scale-200.png", "StoreLogo.scale-200_contrast-black.png" }) File.Delete(Path.Combine(pkg, "Assets", n));
             Directory.Delete(Path.Combine(pkg, "Assets")); Directory.Delete(pkg);
-            Ok(Program.Version == "1.3.2" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.2.0", "version 1.3.2 (1.3.2.0)");
+            Ok(Program.Version == "1.4" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.0.0", "version 1.4 (1.4.0.0)");
         }
     }
 }

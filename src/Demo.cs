@@ -89,16 +89,20 @@ namespace HallowUpdates
         public const string OkText = "Found {0} [{1}] Version {2}\r\nThis application is licensed to you by its owner.\r\nDownloading https://example.invalid/setup.exe\r\n  ██████████  12.0 MB / 12.0 MB\r\nSuccessfully verified installer hash\r\nStarting package install...\r\nSuccessfully installed\r\n";
 
         // v1.2: "winget show" for one made-up manifest (installer URL on example.invalid, an optional release-notes link)
-        public static string ShowText(string name, string id, string version, string installerUrl, string notesUrl)
+        public static string ShowText(string name, string id, string version, string installerUrl, string notesUrl) { return ShowText(name, id, version, installerUrl, notesUrl, null); }
+        // v1.4: notes = the manifest's own "Release Notes:" text (made up), written the way winget prints it - indented under the key
+        public static string ShowText(string name, string id, string version, string installerUrl, string notesUrl, string notes)
         {
             var sb = new StringBuilder();
             sb.Append("Found " + name + " [" + id + "]\r\nVersion: " + version + "\r\nPublisher: Demo Publisher\r\nDescription: A made-up app for tests and snapshots.\r\n");
+            if (notes != null) { sb.Append("Release Notes:\r\n"); foreach (var l in notes.Replace("\r\n", "\n").Split('\n')) sb.Append("  " + l + "\r\n"); }
             if (notesUrl != null) sb.Append("Release Notes Url: " + notesUrl + "\r\n");
             sb.Append("Installer:\r\n  Installer Type: exe\r\n");
             if (installerUrl != null) sb.Append("  Installer Url: " + installerUrl + "\r\n  Installer SHA256: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\r\n");
             return sb.ToString();
         }
         const string Dl = "https://downloads.example.invalid/";
+        public const string FirefoxNotes = "New\n- Tab groups can be named and coloured\n- A quieter download panel\n\nFixed\n- Video playback stutter on some laptops\n- Several security fixes";
         // made-up Uninstall entries for the demo apps (no real registry is read); Lantern's icon file is "missing", Discord has none
         public static FakeUninstall Uninstall()
         {
@@ -135,9 +139,9 @@ namespace HallowUpdates
         }
         static void DemoShows(FakeRunner f)
         {
-            f.On("show --id \"Mozilla.Firefox\"", 0, ShowText("Mozilla Firefox", "Mozilla.Firefox", "145.0", Dl + "firefox-145.0.exe", "https://notes.example.invalid/firefox/145.0"));
+            f.On("show --id \"Mozilla.Firefox\"", 0, ShowText("Mozilla Firefox", "Mozilla.Firefox", "145.0", Dl + "firefox-145.0.exe", "https://notes.example.invalid/firefox/145.0", FirefoxNotes));
             f.On("show --id \"Microsoft.VCRedist.2015+.x64\"", 0, ShowText("Microsoft Visual C++ 2015-2022 Redistributable", "Microsoft.VCRedist.2015+.x64", "14.44.35211.0", Dl + "vc_redist-14.44.exe", null));
-            f.On("show --id \"7zip.7zip\"", 0, ShowText("7-Zip", "7zip.7zip", "25.01", Dl + "7z2501-x64.exe", "https://notes.example.invalid/7zip/25.01"));
+            f.On("show --id \"7zip.7zip\"", 0, ShowText("7-Zip", "7zip.7zip", "25.01", Dl + "7z2501-x64.exe", "https://notes.example.invalid/7zip/25.01", "## What's new\n- Faster extraction of large archives\n- **Fixed:** a crash when a path was too long"));
             f.On("show --id \"Python.Python.3.12\"", 0, ShowText("Python 3.12", "Python.Python.3.12", "3.12.10", Dl + "python-3.12.10-amd64.exe", "https://notes.example.invalid/python/3.12.10"));
             f.On("show --id \"Notepad++.Notepad++\"", 0, ShowText("Notepad++", "Notepad++.Notepad++", "8.8.6", Dl + "npp.8.8.6.Installer.x64.exe", "https://notes.example.invalid/notepad-plus-plus/8.8.6"));
             f.On("show --id \"CinderStudios.Cinders\"", 0, ShowText("Cinder Launcher", "CinderStudios.Cinders", "2026.11.23-8717529", Dl + "cinder-setup.exe", null));

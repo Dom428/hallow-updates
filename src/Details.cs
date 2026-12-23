@@ -2,7 +2,7 @@
 // Store, not Hallow apps, not an id winget cut short) it asks "winget show --id <id> --exact --source <src> --version <new>" (read
 // only, never an accept flag), reads the installer's URL and the manifest's Release Notes Url, then asks the download server for the
 // file's size with ONE HEAD request (https only - nothing is downloaded). A size is shown only when the server says it; otherwise
-// nothing is shown. The HEAD request is behind ISizeProbe: tests and --snap use fakes; the real one refuses in test mode.
+// nothing is shown. v1.4: the manifest's own "Release Notes:" text too (the row's "What's new"). The HEAD request is behind ISizeProbe: tests and --snap use fakes; the real one refuses in test mode.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 
 namespace HallowUpdates
 {
-    public class PkgDetails { public string InstallerUrl, ReleaseNotesUrl; public long SizeBytes = -1; }
+    public class PkgDetails { public string InstallerUrl, ReleaseNotesUrl, ReleaseNotes; public long SizeBytes = -1; }   // v1.4: ReleaseNotes = the manifest's own text
 
     public interface ISizeProbe { long Size(string url); }   // -1 = not known
 
@@ -21,12 +21,30 @@ namespace HallowUpdates
         public static PkgDetails Show(string text)
         {
             var d = new PkgDetails();
+            List<string> notes = null; bool inNotes = false;
             foreach (var l in WingetParse.Lines(text))
             {
                 Match m;
+                // v1.4: "Release Notes:" - on its own line and / or the indented lines under it, up to the next top-level "Key:" line
+                if (inNotes)
+                {
+                    if (l.Length > 0 && !char.IsWhiteSpace(l[0]) && Regex.IsMatch(l, @"^[A-Za-z][A-Za-z ]{0,40}:(\s|$)")) inNotes = false;
+                    else { notes.Add(l); continue; }
+                }
+                if (notes == null && (m = Regex.Match(l, @"^Release Notes:\s*(.*)$", RegexOptions.IgnoreCase)).Success)
+                {
+                    notes = new List<string>(); if (m.Groups[1].Value.Trim().Length > 0) notes.Add(m.Groups[1].Value); inNotes = true; continue;
+                }
                 if (d.InstallerUrl == null && (m = Regex.Match(l, @"^\s*Installer Url:\s*(\S+)\s*$", RegexOptions.IgnoreCase)).Success) d.InstallerUrl = Url(m.Groups[1].Value);
                 else if (d.ReleaseNotesUrl == null && (m = Regex.Match(l, @"^\s*Release Notes Url:\s*(\S+)\s*$", RegexOptions.IgnoreCase)).Success) d.ReleaseNotesUrl = Url(m.Groups[1].Value);
             }
+            if (notes != null)
+            {
+                // winget indents the notes under their key: take off the indent they share
+                int ind = notes.Where(x => x.Trim().Length > 0).Select(x => x.Length - x.TrimStart().Length).DefaultIfEmpty(0).Min();
+                notes = notes.Select(x => x.Length >= ind && x.Substring(0, ind).Trim().Length == 0 ? x.Substring(ind) : x.TrimStart()).ToList();
+            }
+            if (notes != null) { var t = string.Join("\n", notes).Trim(); if (t.Length > 0) d.ReleaseNotes = t.Length > 20000 ? t.Substring(0, 20000) : t; }
             return d;
         }
         // only well-formed http(s) links are kept

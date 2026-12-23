@@ -2,6 +2,24 @@
 
 Every app update in one place, using Windows' own **winget** (App Installer). It's part of the Hallow family: a normal window, with an optional tray mode, light and dark looks with the Hallow accent, the family pipe, `status.json` (counts only), crash reports that stay on this PC, and updates from GitHub that ask first.
 
+## What's new in 1.4
+
+- **What kind of update it is**: each row says whether it's a **Major update** (a quiet chip: the first version number
+  changes, e.g. 144 → 145), a minor update, a small fix, or a new release (calendar versions like 2026.01.13 → 2026.11.23).
+  Read from the two version numbers only; nothing is said when they don't tell (unknown versions, ranges like `< 1.2`).
+- **What's new, in the list**: when the app's manifest has release notes, the row gets a **What's new** button that opens
+  them under the row (tidied and shortened, with a link to the full notes). They come from the same read-only `winget show`
+  as 1.2's sizes - no new requests. Settings > Checking's sizes switch covers them too.
+- **The total download** of what's ticked, in the bottom bar ("9 apps selected · 134 MB to download (+4 not known)") -
+  only sizes the download servers told us are added up.
+- **Search and sort**: a search box (Ctrl+F; Esc clears) finds apps by name, id or where they come from, and the list can be
+  sorted by name, download size or biggest change (remembered). With a search, "Select all" becomes "Select shown" and the
+  bar says how many ticked apps the search hides.
+- **Undo for skip / ignore**: skipping a version or ignoring an app says what happened, with **Undo** (Ctrl+Z) - the app
+  comes back ticked as it was, and any rule the skip replaced comes back too.
+- **Keyboard**: Ctrl+F search, Ctrl+A tick every app shown, Ctrl+Enter update the ticked apps, Ctrl+Z undo a skip, F5 check again.
+- `status.json` gets `majorUpdates` (a count only).
+
 ## What's new in 1.3.2
 
 - **Fixed: a crash on quit.** Closing the window called Quit while WPF was still closing it, and Quit closed the window again ("Cannot ... Close ... while a Window is closing"). Quit now runs right after the close, and a test closes the window the way the X does.
@@ -155,7 +173,7 @@ The pipe is `\\.\pipe\HallowFamily.Updates.<user>`. Only this Windows user can o
 | `menu` / `invoke <id>` | Hallow Hub's menu: updates, progress, history, check, settings |
 | `quit` | `ok`, or `error busy updating` while updates are being installed |
 
-`%APPDATA%\HallowUpdates\status.json` has these fields: `app`, `version`, `updated`, `running`, `wingetFound`, `updatesAvailable`, `wingetUpdates`, `storeUpdates`, `hallowUpdates`, `explicitTargeting`, `ignored`, `ignoreRules`, `unknownVersionHidden`, `pinned`, `agreementsNeeded`, `checking`, `lastCheck`, `updating`, `queued`, `doneThisRun`, `failedThisRun`, `paused`, `waitingForGame`, `gameRunning`, `historyEntries`, `trayMode`, `idleUpdate`, `updatingWhileIdle`, `restartNeeded` (1.2), `startWithWindows` (1.3), `look`, `lastCrash`.
+`%APPDATA%\HallowUpdates\status.json` has these fields: `app`, `version`, `updated`, `running`, `wingetFound`, `updatesAvailable`, `wingetUpdates`, `storeUpdates`, `hallowUpdates`, `explicitTargeting`, `ignored`, `ignoreRules`, `unknownVersionHidden`, `pinned`, `agreementsNeeded`, `checking`, `lastCheck`, `updating`, `queued`, `doneThisRun`, `failedThisRun`, `paused`, `waitingForGame`, `gameRunning`, `historyEntries`, `trayMode`, `idleUpdate`, `updatingWhileIdle`, `restartNeeded` (1.2), `startWithWindows` (1.3), `majorUpdates` (1.4), `look`, `lastCrash`.
 
 ## What Hallow Hub and Hallow Setup need
 
@@ -180,7 +198,7 @@ The pipe is `\\.\pipe\HallowFamily.Updates.<user>`. Only this Windows user can o
 
 ```
 .\build.ps1 -Tests        # HallowUpdates.exe + tests\UpdatesTests.exe (csc from .NET Framework 4.8, nothing to install)
-.\tests\UpdatesTests.exe  # 297 tests, all on fakes - winget, the registry (Uninstall keys, app packages, the Run key) and the network are never used
+.\tests\UpdatesTests.exe  # 372 tests, all on fakes - winget, the registry (Uninstall keys, app packages, the Run key) and the network are never used
 .\HallowUpdates.exe --snap snaps
 ```
 

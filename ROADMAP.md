@@ -1,6 +1,14 @@
 # Hallow Updates - roadmap
 
-## 1.3 (this version)
+## 1.4 (this version)
+- The kind of change on each row (Major update chip; minor update / small fix / new release in words), from the two version numbers
+- "What's new" under a row: the manifest's own release notes (same read-only `winget show` as 1.2), tidied and shortened
+- The total download of the ticked apps in the bottom bar (known sizes only, "+n not known")
+- Search (Ctrl+F, Esc clears) and sort (name / download size / biggest change, remembered as `SortBy`); "Select shown" while searching
+- Undo (Ctrl+Z) after skipping a version or ignoring an app; Ctrl+A / Ctrl+Enter shortcuts
+- `majorUpdates` in status.json (a count only)
+
+## 1.3
 - "Start Hallow Updates in the tray with Windows" in Settings > Tray (HKCU Run `HallowUpdates` = `"<exe>" --tray`, off by default; the same value as Hallow Setup's switch), `startWithWindows` in status.json
 - Icons for Microsoft Store rows: the package's own logo (Windows' app package list and its AppxManifest.xml, read only)
 
@@ -32,5 +40,5 @@
 - Family pipe (counts only), status.json, theme.json light / dark + accent, crash reports, self-updater, `--snap`
 
 ## Next
-- Hallow Setup 1.26 and Hallow Hub 2.31 pick up 1.3's `startWithWindows` / restart / idle fields (Setup and Hub already list Updates)
+- Hallow Setup 1.26 and Hallow Hub 2.31 pick up 1.3's `startWithWindows` / restart / idle fields (Setup and Hub already list Updates); Hub could also show 1.4's `majorUpdates`
 - Check the JSON reader against winget's real `upgrade --output json` once it ships, and adjust the key names if needed

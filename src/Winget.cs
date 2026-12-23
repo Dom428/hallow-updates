@@ -28,6 +28,7 @@ namespace HallowUpdates
         public long SizeBytes = -1;                 // winget's table has no size: -1 = not known
         public bool IsHallow; public string HallowName, Repo; public bool HallowNeedsWindow;
         public string ReleaseNotesUrl;              // v1.2: from "winget show" when the manifest has one
+        public string ReleaseNotes;                 // v1.4: the manifest's own release-notes text (winget show), when it has some
         public bool NameCut { get { return Name != null && Name.EndsWith("…"); } }
         public bool IdCut { get { return Id != null && Id.EndsWith("…"); } }
         public bool UnknownVersion { get { return string.Equals(Version, "Unknown", StringComparison.OrdinalIgnoreCase); } }

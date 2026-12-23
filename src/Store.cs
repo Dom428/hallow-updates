@@ -36,6 +36,7 @@ namespace HallowUpdates
         public bool ShowDetails = true;  // v1.2: download sizes + release-notes links (winget show, read only, and one HEAD request per app)
         public bool IdleUpdate;          // v1.2: in tray mode, update apps that updated fine before while the PC is idle (off by default)
         public string LastUpdateCheck, LastCrashShown, LastDailyCheck, LastNotified, LastIdleRun;
+        public string SortBy = "name";   // v1.4: the Updates list order - name / size / change (older settings files: name)
         public List<IgnoreRule> Ignored = new List<IgnoreRule>();
 
         public static bool Frozen;   // --snap: nothing is written

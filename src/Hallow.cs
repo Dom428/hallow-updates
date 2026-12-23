@@ -87,6 +87,7 @@ namespace HallowUpdates
             { "#2A2333", Look.LPanel2 }, { "#2E2639", Look.LPanel2 }, { "#3A3248", Look.LBorder }, { "#55496A", "#B4A8CC" }, { "#58566A", "#A39CB2" },
             { "#5A5268", "#A39CB2" }, { "#CDCAD6", "#FFFFFF" }, { "#6ED28C", Look.LGreen }, { "#ECE8F4", Look.LText }, { "#8F88A0", Look.LMuted },
             { "#A98BE0", Look.LLilac }, { "#C8414B", "#F6D5D8" }, { "#E05A64", Look.LRed }, { "#E0424C", Look.LRed }, { "#E0A030", Look.LAmber }, { "#FFB060", Look.LAmberText },
+            { "#E8A87F", "#A1501F" },   // v1.4: the "Major update" chip
         };
         public static SolidColorBrush B(string hex) { return new SolidColorBrush((Color)ColorConverter.ConvertFromString(Look.Pick(hex, Map))); }
         public static Color C(string hex) { return (Color)ColorConverter.ConvertFromString(Look.Pick(hex, Map)); }

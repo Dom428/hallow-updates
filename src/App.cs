@@ -26,14 +26,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Updates")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("Every app update in one place, using Windows' own app installer")]
-[assembly: AssemblyVersion("1.3.2.0")]
-[assembly: AssemblyFileVersion("1.3.2.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace HallowUpdates
 {
     public static class Program
     {
-        public const string Version = "1.3.2";
+        public const string Version = "1.4";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -280,7 +280,7 @@ namespace HallowUpdates
         public void ApplyDetails(IEnumerable<Pkg> pkgs)
         {
             if (pkgs == null) return;
-            foreach (var p in pkgs) { var d = S.ShowDetails ? DetailsFor(p) : null; p.SizeBytes = d == null ? -1 : d.SizeBytes; p.ReleaseNotesUrl = d == null ? null : d.ReleaseNotesUrl; }
+            foreach (var p in pkgs) { var d = S.ShowDetails ? DetailsFor(p) : null; p.SizeBytes = d == null ? -1 : d.SizeBytes; p.ReleaseNotesUrl = d == null ? null : d.ReleaseNotesUrl; p.ReleaseNotes = d == null ? null : d.ReleaseNotes; }
         }
         // --snap and tests: icons and details straight away
         public void ExtrasNow() { var list = Last == null ? new List<Pkg>() : Last.Items; LoadIcons(list); FetchDetails(list, null); ApplyDetails(list); }
@@ -442,8 +442,30 @@ namespace HallowUpdates
         public void CancelRest() { if (Queue != null) { Queue.CancelRequested = true; Fire(); } }
 
         // ================================================================ the ignore list
-        public void Ignore(Pkg p, bool thisVersionOnly) { S.Ignore(p, thisVersionOnly); S.Save(); if (Win != null) Win.Ticks.Remove(p.Key); Fire(); }
-        public void Unignore(string key) { S.Unignore(key); S.Save(); Fire(); }
+        // v1.4: skipping / ignoring says what happened, with Undo (the rule it replaced comes back, and the tick too)
+        public class IgnoreUndo { public string Key, Name, Text; public IgnoreRule Before; public bool WasTicked; }
+        public IgnoreUndo LastIgnore;
+        public void Ignore(Pkg p, bool thisVersionOnly)
+        {
+            var before = S.Ignored.FirstOrDefault(r => string.Equals(r.Id, p.Key, StringComparison.OrdinalIgnoreCase));
+            LastIgnore = new IgnoreUndo { Key = p.Key, Name = p.Name, WasTicked = Win != null && Win.Ticks.Contains(p.Key),
+                Before = before == null ? null : new IgnoreRule { Id = before.Id, Name = before.Name, Version = before.Version } };
+            S.Ignore(p, thisVersionOnly); S.Save(); if (Win != null) Win.Ticks.Remove(p.Key);
+            Message = LastIgnore.Text = thisVersionOnly ? "Skipped " + p.Name + " " + p.Available + " - it shows again when a newer version comes out." : "Ignoring " + p.Name + " (every version) - Settings > Ignored lists it.";
+            Fire();
+        }
+        public bool CanUndoIgnore { get { return LastIgnore != null && Message != null && Message == LastIgnore.Text; } }
+        public bool UndoIgnore()
+        {
+            var u = LastIgnore; if (u == null) return false;
+            LastIgnore = null;
+            S.Unignore(u.Key); if (u.Before != null) S.Ignored.Add(u.Before);
+            S.Save();
+            if (u.WasTicked && Win != null) Win.Ticks.Add(u.Key);
+            Message = null; Fire();
+            return true;
+        }
+        public void Unignore(string key) { S.Unignore(key); S.Save(); if (LastIgnore != null && string.Equals(LastIgnore.Key, key, StringComparison.OrdinalIgnoreCase)) LastIgnore = null; Fire(); }
 
         // ================================================================ tray mode: the daily check
         public static bool DailyDue(string lastDaily, DateTime now) { DateTime t; return !DateTime.TryParse(lastDaily, out t) || (now - t).TotalHours >= 24; }
@@ -555,6 +577,7 @@ namespace HallowUpdates
                 { "historyEntries", History.Entries.Count }, { "trayMode", TrayActive },
                 { "idleUpdate", S.IdleUpdate }, { "updatingWhileIdle", Busy && q.Idle }, { "restartNeeded", RestartNeeded },
                 { "startWithWindows", StartsWithWindows },   // v1.3
+                { "majorUpdates", up.Count(p => Changes.Kind(p) == ChangeKind.Major) },   // v1.4: updates whose first version number changes (a count only)
                 { "look", Look.IsLight ? "light" : "dark" }, { "lastCrash", Crash.Last().HasValue ? Family.Time(Crash.Last().Value) : null } });
         }
         public void WriteStatus(bool force)

@@ -24,6 +24,14 @@ namespace HallowUpdates
                     // the list with updates (winget + Microsoft Store + Hallow apps)
                     Make(false, out c, out w); w.Go("updates");
                     Save(w, dir, "updates-" + tag, wide, h); Save(w, dir, "updates-full-" + tag, wide, 0); Done(w);
+                    // v1.4: "What's new" opened, sorted by download size; a search; a search that finds nothing; a skip with Undo
+                    Make(false, out c, out w); c.S.SortBy = "size"; w.Expanded.Add("Mozilla.Firefox"); w.Go("updates");
+                    Save(w, dir, "updates-notes-" + tag, wide, h); Done(w);
+                    Make(false, out c, out w); w.Go("updates"); w.Query = "py";
+                    Save(w, dir, "updates-search-" + tag, wide, h); w.Query = "zzz";
+                    Save(w, dir, "updates-search-none-" + tag, wide, h); Done(w);
+                    Make(false, out c, out w); w.Go("updates"); c.Ignore(c.Updatable.First(p => p.Id == "Notepad++.Notepad++"), true); w.Rebuild();
+                    Save(w, dir, "updates-undo-" + tag, wide, h); Done(w);
                     // the Microsoft Store source wants its agreements accepted
                     Make(true, out c, out w); w.Go("updates");
                     Save(w, dir, "agreement-" + tag, wide, h); Done(w);
@@ -40,7 +48,7 @@ namespace HallowUpdates
                     Ask.SnapOver(w, new AskSpec { Title = "Close Hallow Updates?", Text = "Updates are still running. The app being updated right now finishes on its own; the rest are not started.", Go = "Close and stop the rest", Stay = "Keep updating", Tone = AskTone.Danger });
                     Save(w, dir, "dialog-close-" + tag, wide, h); Done(w);
                     Make(false, out c, out w); w.Go("settings");
-                    Ask.SnapOver(w, new AskSpec { Title = "Update Hallow Updates", Text = "Install Hallow Updates v1.3.2 now?\n\nIt downloads from Hallow's release page, checks the file, and reopens by itself.", Go = "Install now", Stay = "Not now" });
+                    Ask.SnapOver(w, new AskSpec { Title = "Update Hallow Updates", Text = "Install Hallow Updates v1.4.1 now?\n\nIt downloads from Hallow's release page, checks the file, and reopens by itself.", Go = "Install now", Stay = "Not now" });
                     Save(w, dir, "dialog-update-" + tag, wide, h); Done(w);
                     Make(false, out c, out w); w.Go("updates");
                     Ask.SnapOver(w, new AskSpec { Title = "Update Hallow Updates", Text = "Updates are still running - update Hallow Updates when they're done.", Go = "Close", Icon = "circle-info" });
@@ -49,7 +57,7 @@ namespace HallowUpdates
                     {
                         // tray mode (no window to sit on): the card on its own
                         var tw = new Window(); Ui.Prepare(tw);
-                        tw.Content = Ask.Build(new AskSpec { Title = "Update Hallow Updates", Text = "Install Hallow Updates v1.3.2 now?\n\nIt downloads from Hallow's release page, checks the file, and reopens by itself.", Go = "Install now", Stay = "Not now" }, false).Root;
+                        tw.Content = Ask.Build(new AskSpec { Title = "Update Hallow Updates", Text = "Install Hallow Updates v1.4.1 now?\n\nIt downloads from Hallow's release page, checks the file, and reopens by itself.", Go = "Install now", Stay = "Not now" }, false).Root;
                         Snap.Save(tw, Path.Combine(dir, "dialog-tray-" + look + ".png"), 492, 0); tw.Close();
                     }
                     // waiting for a game
