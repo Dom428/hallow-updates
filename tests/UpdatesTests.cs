@@ -75,6 +75,7 @@ namespace HallowUpdates.Tests
                 StoreLogos();
                 OwnDialogs();
                 ClearerList();  // tests\ListTests.cs (1.4)
+                SettledUpdates();   // tests\SettledTests.cs (1.4.1)
                 CloseQuits();   // tests\QuitTests.cs (1.3.2: closing the window no longer crashes) - last: quitting stops the family pipe
             }
             catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }
@@ -556,6 +557,8 @@ namespace HallowUpdates.Tests
             c.CheckNow();
             return c;
         }
+        // 1.4.1: a past try of an older version (the same From and To as now would settle the row)
+        static Pkg Earlier(Pkg p) { var e = p.Copy(); e.Available = p.Version; e.Version = "0.9-earlier"; return e; }
         static Pkg P(string name, string id, string ver) { return new Pkg { Name = name, Id = id, Version = ver, Available = "99", Source = "winget" }; }
 
         static void IconParsing()
@@ -763,7 +766,7 @@ namespace HallowUpdates.Tests
             Ok(!cand.Contains(npp) && !cand.Contains(zip) && !cand.Contains(git), "not: last try failed, last one needed a restart, never updated here");
             Ok(!cand.Contains(disc) && !cand.Contains(unk) && !cand.Contains(hal), "not: explicit targeting, unknown version, Hallow apps");
             var c = Demo12(false, new UpdatesSettings());
-            c.History.Record(c.Updatable.First(p => p.Id == "Mozilla.Firefox"), new UpdateResult { Outcome = Outcome.Ok }, now.AddDays(-3));
+            c.History.Record(Earlier(c.Updatable.First(p => p.Id == "Mozilla.Firefox")), new UpdateResult { Outcome = Outcome.Ok }, now.AddDays(-3));
             var idle = TimeSpan.FromMinutes(30);
             Ok(c.IdleBlock(false, idle, now) == "off", "off: nothing happens");
             c.S.IdleUpdate = true;
@@ -782,7 +785,7 @@ namespace HallowUpdates.Tests
             var now = new DateTime(2026, 11, 28, 3, 0, 0);
             var c = Demo12(false, new UpdatesSettings { IdleUpdate = true });
             c.TrayActive = true;
-            foreach (var id in new[] { "Mozilla.Firefox", "7zip.7zip", "Notepad++.Notepad++" }) c.History.Record(c.Updatable.First(p => p.Id == id), new UpdateResult { Outcome = Outcome.Ok }, now.AddDays(-3));
+            foreach (var id in new[] { "Mozilla.Firefox", "7zip.7zip", "Notepad++.Notepad++" }) c.History.Record(Earlier(c.Updatable.First(p => p.Id == id)), new UpdateResult { Outcome = Outcome.Ok }, now.AddDays(-3));
             var fr = (FakeRunner)c.W.R; fr.Calls.Clear();
             var games = (FakeGames)c.Games; games.On = true;
             Ok(c.TryIdleUpdate(true, TimeSpan.FromHours(1), now) != null && fr.Calls.Count == 0 && c.Queue == null, "a game is running: nothing is started");
@@ -798,7 +801,7 @@ namespace HallowUpdates.Tests
             Ok(c.S.LastIdleRun == now.ToString("s") && c.TryIdleUpdate(false, TimeSpan.FromHours(1), now.AddMinutes(30)) == "ran less than an hour ago", "not again within the hour");
             // the user comes back after the first app: the rest wait for later
             var c2 = Demo12(false, new UpdatesSettings { IdleUpdate = true }); c2.TrayActive = true;
-            foreach (var id in new[] { "Mozilla.Firefox", "7zip.7zip", "Python.Python.3.12" }) c2.History.Record(c2.Updatable.First(p => p.Id == id), new UpdateResult { Outcome = Outcome.Ok }, now.AddDays(-3));
+            foreach (var id in new[] { "Mozilla.Firefox", "7zip.7zip", "Python.Python.3.12" }) c2.History.Record(Earlier(c2.Updatable.First(p => p.Id == id)), new UpdateResult { Outcome = Outcome.Ok }, now.AddDays(-3));
             int asks = 0; ((FakeIdle)c2.Idle).When = () => ++asks == 1 ? TimeSpan.FromHours(1) : TimeSpan.FromSeconds(5);
             var f2 = (FakeRunner)c2.W.R; f2.Calls.Clear();
             c2.TryIdleUpdate(false, TimeSpan.FromHours(1), now);
@@ -807,7 +810,7 @@ namespace HallowUpdates.Tests
             Ok(c2.Updatable.Count(p => p.Id == "Python.Python.3.12" || p.Id == "7zip.7zip") >= 1, "skipped apps stay in the list");
             // a game starts mid-run
             var c3 = Demo12(false, new UpdatesSettings { IdleUpdate = true }); c3.TrayActive = true;
-            foreach (var id in new[] { "Mozilla.Firefox", "7zip.7zip" }) c3.History.Record(c3.Updatable.First(p => p.Id == id), new UpdateResult { Outcome = Outcome.Ok }, now.AddDays(-3));
+            foreach (var id in new[] { "Mozilla.Firefox", "7zip.7zip" }) c3.History.Record(Earlier(c3.Updatable.First(p => p.Id == id)), new UpdateResult { Outcome = Outcome.Ok }, now.AddDays(-3));
             var f3 = (FakeRunner)c3.W.R; f3.Calls.Clear();
             ((FakeIdle)c3.Idle).Idle = TimeSpan.FromHours(1); ((FakeGames)c3.Games).When = () => f3.Calls.Count >= 1;   // the game starts after the first app
             c3.TryIdleUpdate(false, TimeSpan.FromHours(1), now);
@@ -988,7 +991,7 @@ namespace HallowUpdates.Tests
             w.ClosingForQuit = true; w.Close();
             foreach (var n in new[] { "StoreLogo.scale-100.png", "StoreLogo.scale-200.png", "StoreLogo.scale-200_contrast-black.png" }) File.Delete(Path.Combine(pkg, "Assets", n));
             Directory.Delete(Path.Combine(pkg, "Assets")); Directory.Delete(pkg);
-            Ok(Program.Version == "1.4" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.0.0", "version 1.4 (1.4.0.0)");
+            Ok(Program.Version == "1.4.1" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.1.0", "version 1.4.1 (1.4.1.0)");
         }
     }
 }

@@ -1,4 +1,10 @@
-HALLOW UPDATES 1.4 - every app update in one place, using Windows' own winget
+HALLOW UPDATES 1.4.1 - every app update in one place, using Windows' own winget
+
+WHAT'S NEW IN 1.4.1
+- Fixed: updates that the Windows app installer keeps offering but that change nothing when tried ("doesn't apply to
+  the copy you have", or "updated" while the old version is still listed) no longer come back ticked after every check.
+  They wait in a quiet "Can't be updated from here" section with Try again, and return by themselves when a version changes.
+- "Doesn't apply" is never counted as updated or called "up to date".
 
 WHAT'S NEW IN 1.4 - A CLEARER UPDATE LIST
 - Each update says what kind it is: a "Major update" chip when the first version number changes, otherwise "minor update",

@@ -2,6 +2,20 @@
 
 Every app update in one place, using Windows' own **winget** (App Installer). It's part of the Hallow family: a normal window, with an optional tray mode, light and dark looks with the Hallow accent, the family pipe, `status.json` (counts only), crash reports that stay on this PC, and updates from GitHub that ask first.
 
+## What's new in 1.4.1
+
+- **Fixed: updates that keep coming back.** Some apps are offered by the Windows app installer, but trying them changes nothing:
+  it says the update doesn't apply to the copy you have (often launchers and games that update themselves), or says it updated
+  while Windows still lists the old version. Before, every check offered them again, ticked. Now, when the newest try in your
+  history has the same versions as the row and ended that way, the app moves to a quiet, collapsed **"Can't be updated from
+  here"** section at the bottom with a plain reason and **Try again**. It isn't ticked or counted (header, Update all, Ctrl+A,
+  the tray notice, update while idle, `status.json`) and comes back to the list by itself as soon as the offered or the installed
+  version changes. Your past tries count, so it works on the first check. A try that needs a restart, failed, or was declined
+  never does this.
+- **Honest results**: "doesn't apply" is no longer shown as "Up to date" or counted as updated - Results, History and the tray
+  say "wasn't installed", in grey. Older history entries are shown with the new words.
+- `status.json` gets `cantUpdateHere` (a count only).
+
 ## What's new in 1.4
 
 - **What kind of update it is**: each row says whether it's a **Major update** (a quiet chip: the first version number
@@ -173,7 +187,7 @@ The pipe is `\\.\pipe\HallowFamily.Updates.<user>`. Only this Windows user can o
 | `menu` / `invoke <id>` | Hallow Hub's menu: updates, progress, history, check, settings |
 | `quit` | `ok`, or `error busy updating` while updates are being installed |
 
-`%APPDATA%\HallowUpdates\status.json` has these fields: `app`, `version`, `updated`, `running`, `wingetFound`, `updatesAvailable`, `wingetUpdates`, `storeUpdates`, `hallowUpdates`, `explicitTargeting`, `ignored`, `ignoreRules`, `unknownVersionHidden`, `pinned`, `agreementsNeeded`, `checking`, `lastCheck`, `updating`, `queued`, `doneThisRun`, `failedThisRun`, `paused`, `waitingForGame`, `gameRunning`, `historyEntries`, `trayMode`, `idleUpdate`, `updatingWhileIdle`, `restartNeeded` (1.2), `startWithWindows` (1.3), `majorUpdates` (1.4), `look`, `lastCrash`.
+`%APPDATA%\HallowUpdates\status.json` has these fields: `app`, `version`, `updated`, `running`, `wingetFound`, `updatesAvailable`, `wingetUpdates`, `storeUpdates`, `hallowUpdates`, `explicitTargeting`, `ignored`, `ignoreRules`, `unknownVersionHidden`, `pinned`, `agreementsNeeded`, `checking`, `lastCheck`, `updating`, `queued`, `doneThisRun`, `failedThisRun`, `paused`, `waitingForGame`, `gameRunning`, `historyEntries`, `trayMode`, `idleUpdate`, `updatingWhileIdle`, `restartNeeded` (1.2), `startWithWindows` (1.3), `majorUpdates` (1.4), `cantUpdateHere` (1.4.1), `look`, `lastCrash`.
 
 ## What Hallow Hub and Hallow Setup need
 
@@ -198,7 +212,7 @@ The pipe is `\\.\pipe\HallowFamily.Updates.<user>`. Only this Windows user can o
 
 ```
 .\build.ps1 -Tests        # HallowUpdates.exe + tests\UpdatesTests.exe (csc from .NET Framework 4.8, nothing to install)
-.\tests\UpdatesTests.exe  # 372 tests, all on fakes - winget, the registry (Uninstall keys, app packages, the Run key) and the network are never used
+.\tests\UpdatesTests.exe  # 410 tests, all on fakes - winget, the registry (Uninstall keys, app packages, the Run key) and the network are never used
 .\HallowUpdates.exe --snap snaps
 ```
 

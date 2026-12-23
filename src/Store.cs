@@ -93,6 +93,20 @@ namespace HallowUpdates
             }
             catch { }
         }
+        // 1.4.1: the newest entry for an app (Entries are newest first); a lookup rebuilt only when the list changes
+        Dictionary<string, HistoryEntry> newest; int newestCount = -1; HistoryEntry newestTop; List<HistoryEntry> newestList;
+        public HistoryEntry Newest(string id)
+        {
+            if (id == null || Entries == null) return null;
+            var top = Entries.Count > 0 ? Entries[0] : null;
+            if (newest == null || newestCount != Entries.Count || !ReferenceEquals(newestTop, top) || !ReferenceEquals(newestList, Entries))
+            {
+                newest = new Dictionary<string, HistoryEntry>(StringComparer.OrdinalIgnoreCase);
+                foreach (var e in Entries) if (e != null && e.Id != null && !newest.ContainsKey(e.Id)) newest[e.Id] = e;
+                newestCount = Entries.Count; newestTop = top; newestList = Entries;
+            }
+            HistoryEntry x; return newest.TryGetValue(id, out x) ? x : null;
+        }
         public HistoryEntry Record(Pkg p, UpdateResult r, DateTime when)
         {
             var e = new HistoryEntry { Time = when.ToString("s"), Id = p.Key, Name = p.Name, From = p.Version, To = p.Available, Source = p.SourceLabel, Outcome = r.Outcome.ToString(), Message = r.Message, Good = r.Good };

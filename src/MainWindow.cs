@@ -146,6 +146,7 @@ namespace HallowUpdates
         static Border OutcomeChip(UpdateResult r)
         {
             if (r == null) return Chip("Queued", "#8F88A0", "#8F88A0", 0x22);
+            if (r.Outcome == Outcome.NotApplicable) return Chip(r.Label, "#8F88A0", "#8F88A0", 0x22);   // 1.4.1: nothing was installed - not green
             if (r.Good) return Chip(r.Label, "#6ED28C", "#6ED28C", 0x26);
             if (r.Outcome == Outcome.Cancelled || r.Outcome == Outcome.Skipped) return Chip(r.Label, "#8F88A0", "#8F88A0", 0x22);
             if (r.Outcome == Outcome.Failed) return Chip(r.Label, "#E05A64", "#E05A64", 0x30);
@@ -250,7 +251,7 @@ namespace HallowUpdates
         UIElement UpdatesPage()
         {
             var dock = new DockPanel();
-            var all = C.Updatable;
+            var all = C.Updatable; var settled = C.SettledNow;   // 1.4.1: settled rows aren't updates on offer
             var winget = all.Where(p => !p.IsHallow).OrderBy(p => p.Section).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
             var hallow = all.Where(p => p.IsHallow).ToList();
             var sel = Selected();
@@ -288,6 +289,7 @@ namespace HallowUpdates
             string sub;
             if (C.WingetMissing) sub = "The Windows app installer isn't available on this PC.";
             else if (C.Checking && C.Last == null) sub = "Asking the Windows app installer what's out of date...";
+            else if (all.Count == 0 && settled.Count > 0) sub = "Nothing here can be updated right now - " + Fmt.Count(settled.Count, "app") + " the Windows app installer keeps offering can't be updated from here (below).";
             else if (all.Count == 0) sub = C.Last == null ? null : "Everything is up to date" + (C.LastCheck.HasValue ? " (checked " + Fmt.Time(C.LastCheck.Value) + ")" : "") + ".";
             else sub = Fmt.Count(all.Count, "update") + " available - " + string.Join(", ", new[] { winget.Count(p => !p.IsStore) > 0 ? winget.Count(p => !p.IsStore) + " from the app installer" : null, winget.Count(p => p.IsStore) > 0 ? winget.Count(p => p.IsStore) + " from the Microsoft Store" : null, hallow.Count > 0 ? hallow.Count + " Hallow" : null }.Where(x => x != null)) + ". One app at a time, never during a game.";
             var check = Ui.Ghost(C.Checking ? "Checking..." : "Check again", "Ask the Windows app installer again (F5) - read only", () => C.Check(false, null)); check.IsEnabled = !C.Checking && !C.Busy;
@@ -299,7 +301,7 @@ namespace HallowUpdates
             if (C.WingetMissing) sp.Children.Add(MissingCard());
             if (C.Last != null && C.Last.Error != null) sp.Children.Add(Notice("triangle-exclamation", "#FFB060", Wrap(C.Last.Error, "Text"), "#E0A030"));
             if (C.SourceAgreement != null && !C.AgreementHidden) sp.Children.Add(SourceAgreementCard(C.SourceAgreement));
-            if (all.Count > 0) sp.Children.Add(ListTools(sortBy));
+            if (all.Count > 0 || settled.Count > 0) sp.Children.Add(ListTools(sortBy));
             Func<int, int, string> count = (shown, total) => q.Length > 0 ? shown + " of " + total : total.ToString();
             if (winget.Count > 0 && (q.Length == 0 || wShown.Count > 0))
             {
@@ -312,13 +314,16 @@ namespace HallowUpdates
                 if (hallow.Count == 0) sp.Children.Add(Ui.Card(Wrap(C.HallowError ?? "Every Hallow app is up to date.", "Muted")));
                 foreach (var p in hShown) sp.Children.Add(UpdateRow(p));
             }
-            if (q.Length > 0 && wShown.Count == 0 && hShown.Count == 0 && all.Count > 0)
+            // 1.4.1: offered, tried here, and nothing changed - quiet and collapsed at the bottom, each with its reason and Try again
+            var sShown = Changes.Sort(Changes.Filter(settled, q), sortBy);
+            if (sShown.Count > 0) sp.Children.Add(SettledSection(sShown, count(sShown.Count, settled.Count)));
+            if (q.Length > 0 && wShown.Count == 0 && hShown.Count == 0 && sShown.Count == 0 && (all.Count > 0 || settled.Count > 0))
             {
                 var none = Wrap("No update matches \"" + q + "\". The search looks at app names, ids and where they come from.", "Muted");
                 var clear = Ui.Ghost("Clear search", "Esc", () => { Query = ""; Rebuild(); });
                 sp.Children.Add(Notice("magnifying-glass", "#8F88A0", WithButton(none, clear), null));
             }
-            if (all.Count == 0 && C.Last != null && !C.WingetMissing && C.Last.Error == null && !C.Checking)
+            if (all.Count == 0 && settled.Count == 0 && C.Last != null && !C.WingetMissing && C.Last.Error == null && !C.Checking)
                 sp.Children.Add(Notice("circle-check", "#6ED28C", Wrap("Nothing to update. Hallow Updates looks again whenever you open it" + (C.TrayActive ? ", and once a day in the tray." : "."), "Text"), null));
             // what isn't shown, and why
             var notes = new List<string>();
@@ -330,6 +335,41 @@ namespace HallowUpdates
             if (notes.Count > 0) { var n = Wrap(string.Join("\n", notes), "Muted"); n.FontSize = 11.5; n.Margin = new Thickness(2, 10, 0, 0); sp.Children.Add(n); }
             dock.Children.Add(Scroller(sp));
             return dock;
+        }
+        public bool SettledOpen;
+        UIElement SettledSection(List<Pkg> list, string count)
+        {
+            var sp = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+            var head = new ToggleButton { Style = Ui.St("Ghost"), IsChecked = SettledOpen, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(4, 4, 10, 4), Margin = new Thickness(-2, 0, 0, 4),
+                ToolTip = "Updates the Windows app installer keeps offering, but trying them here changed nothing. They come back to the list by themselves when the offered or the installed version changes." };
+            var hc = new StackPanel { Orientation = Orientation.Horizontal };
+            var chev = Ic(SettledOpen ? "chevron-down" : "chevron-right", 10, Ui.Res("Muted")); chev.Margin = new Thickness(0, 0, 8, 0); hc.Children.Add(chev);
+            var lt = Ui.Label("Can't be updated from here  ·  " + count); lt.Margin = new Thickness(0); hc.Children.Add(lt);
+            head.Content = hc;
+            head.Click += (s, e) => { SettledOpen = !SettledOpen; Refresh(); };
+            AutomationName(head, "Can't be updated from here");
+            sp.Children.Add(head);
+            if (!SettledOpen) return sp;
+            foreach (var p in list) sp.Children.Add(SettledRow(p));
+            return sp;
+        }
+        UIElement SettledRow(Pkg p)
+        {
+            var g = RowGrid(); g.MinHeight = 42;
+            var ic = Ic("circle-info", 14, Ui.Res("Muted")); ic.HorizontalAlignment = HorizontalAlignment.Left; ic.Margin = new Thickness(2, 0, 0, 0); g.Children.Add(ic);
+            var tile = Tile(p, 30); tile.Opacity = 0.8; Grid.SetColumn(tile, 1); g.Children.Add(tile);
+            var name = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 10, 2) };
+            var nm = T(p.Name, 13, "Text", FontWeights.SemiBold); nm.ToolTip = p.Name; name.Children.Add(nm);
+            var e = C.Settled(p);
+            var why = Wrap(Controller.SettledReason(e), "Muted"); why.FontSize = 11.5; why.Margin = new Thickness(0, 1, 0, 0); name.Children.Add(why);
+            DateTime t; if (e != null && DateTime.TryParse(e.Time, out t)) { var when = Muted(p.Id + "  ·  last tried " + t.ToString("d MMM HH:mm", CultureInfo.InvariantCulture)); when.FontSize = 11; name.Children.Add(when); }
+            Grid.SetColumn(name, 2); g.Children.Add(name);
+            var v = VersionText(p); v.Margin = new Thickness(0, 0, 12, 0); Grid.SetColumn(v, 3); g.Children.Add(v);
+            var again = Ui.Ghost("Try again", "Run the Windows app installer for " + p.Name + " once more (just this app)", () => C.StartUpdates(new List<Pkg> { p }, false));
+            again.Padding = new Thickness(10, 4, 10, 4); again.HorizontalAlignment = HorizontalAlignment.Right; again.VerticalAlignment = VerticalAlignment.Center; again.IsEnabled = !C.Busy && !C.Checking && Controller.CanUpdate(p);
+            AutomationName(again, "Try " + p.Name + " again");
+            Grid.SetColumn(again, 4); g.Children.Add(again);
+            return new Border { Child = g, Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 5), Opacity = 0.92 };
         }
         // v1.4: the search box (Ctrl+F, Esc clears) and the sort order (Name / Download size / Biggest change, remembered)
         UIElement ListTools(string sortBy)
@@ -506,6 +546,7 @@ namespace HallowUpdates
                 title = "Results";
                 var parts = new List<string>();
                 if (q.Ok > 0) parts.Add(q.Ok + " updated"); if (q.Bad > 0) parts.Add(q.Bad + " need a look");
+                if (q.NotApplicable > 0) parts.Add(Controller.NotApplicableCount(q.NotApplicable));   // 1.4.1
                 var canc = q.Items.Count(i => i.Result != null && i.Result.Outcome == Outcome.Cancelled); if (canc > 0) parts.Add(canc + " not started");
                 var skipped = q.Items.Count(i => i.Result != null && i.Result.Outcome == Outcome.Skipped); if (skipped > 0) parts.Add(skipped + " left for later");
                 sub = (q.Idle ? "While you were away: " : "") + (parts.Count == 0 ? "Nothing ran." : string.Join(", ", parts) + ".") + (q.Items.Any(i => i.Result != null && i.Result.Outcome == Outcome.OkRestart) ? " Restart Windows to finish." : "");
@@ -524,7 +565,8 @@ namespace HallowUpdates
             var g = new Grid { MinHeight = 40 };   // like RowGrid, but the last column fits the result chip ("Admin declined", "Needs your OK")
             foreach (var cw in new[] { 30.0, 42, -1, 220, -2 }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = cw == -1 ? new GridLength(1, GridUnitType.Star) : cw == -2 ? GridLength.Auto : new GridLength(cw), MinWidth = cw == -2 ? 80 : 0 });
             string icon, hex;
-            if (r != null) { icon = r.Good ? "circle-check" : r.Outcome == Outcome.Cancelled ? "ban" : r.Outcome == Outcome.PackageAgreement || r.Outcome == Outcome.SourceAgreement ? "file-lines" : r.Outcome == Outcome.Failed ? "circle-xmark" : "triangle-exclamation"; hex = r.Good ? "#6ED28C" : r.Outcome == Outcome.Cancelled ? "#8F88A0" : r.Outcome == Outcome.Failed ? "#E05A64" : "#FFB060"; }
+            if (r != null && r.Outcome == Outcome.NotApplicable) { icon = "circle-info"; hex = "#8F88A0"; }
+            else if (r != null) { icon = r.Good ? "circle-check" : r.Outcome == Outcome.Cancelled ? "ban" : r.Outcome == Outcome.PackageAgreement || r.Outcome == Outcome.SourceAgreement ? "file-lines" : r.Outcome == Outcome.Failed ? "circle-xmark" : "triangle-exclamation"; hex = r.Good ? "#6ED28C" : r.Outcome == Outcome.Cancelled ? "#8F88A0" : r.Outcome == Outcome.Failed ? "#E05A64" : "#FFB060"; }
             else if (it.State == "running") { icon = "spinner"; hex = "#A98BE0"; }
             else if (it.State == "waiting") { icon = "gamepad"; hex = "#FFB060"; }
             else { icon = "hourglass-half"; hex = "#8F88A0"; }
@@ -568,12 +610,18 @@ namespace HallowUpdates
                 BorderBrush = it.State == "running" ? Ui.Res("SelLine") : Brushes.Transparent, BorderThickness = new Thickness(1) };
         }
 
+        // 1.4.1: entries 1.4 and older said "already up to date" for a try that installed nothing - shown with the honest words
+        public static string HistoryMessage(HistoryEntry e)
+        {
+            if (e != null && e.Outcome == "NotApplicable" && (e.Message ?? "").StartsWith("Nothing to update any more", StringComparison.Ordinal)) return WingetParse.NotApplicableText;
+            return e == null ? null : e.Message;
+        }
         // ================================================================ History
         UIElement HistoryPage()
         {
             var sp = new StackPanel { Margin = new Thickness(24, 20, 24, 20) };
             var h = C.History.Entries;
-            sp.Children.Add(Header("History", h.Count == 0 ? null : Fmt.Count(h.Count, "update") + " recorded - " + h.Count(e => e.Good) + " went fine. Kept on this PC only."));
+            sp.Children.Add(Header("History", h.Count == 0 ? null : Fmt.Count(h.Count, "update") + " recorded - " + h.Count(e => UpdateResult.IsUpdated(e.Outcome)) + " installed. Kept on this PC only."));
             if (h.Count == 0) sp.Children.Add(Ui.Card(Wrap("Nothing updated yet.", "Muted")));
             string day = null;
             foreach (var e in h.Take(300))
@@ -586,7 +634,7 @@ namespace HallowUpdates
                 g.Children.Add(Muted(has ? Fmt.Time(t) : ""));
                 var nm = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
                 var n1 = T(e.Name, 13, "Text", FontWeights.SemiBold); n1.ToolTip = e.Name; nm.Children.Add(n1);
-                var n2 = Wrap(string.Join("  ·  ", new[] { e.Source == "winget" ? Pkg.SourceName(e.Source) : e.Source, e.Message }.Where(x => !string.IsNullOrEmpty(x))), "Muted"); n2.FontSize = 11.5; nm.Children.Add(n2);
+                var n2 = Wrap(string.Join("  ·  ", new[] { e.Source == "winget" ? Pkg.SourceName(e.Source) : e.Source, HistoryMessage(e) }.Where(x => !string.IsNullOrEmpty(x))), "Muted"); n2.FontSize = 11.5; nm.Children.Add(n2);
                 Grid.SetColumn(nm, 1); g.Children.Add(nm);
                 var v = VersionText(new Pkg { Version = e.From, Available = e.To }); v.Margin = new Thickness(0, 0, 12, 0); Grid.SetColumn(v, 2); g.Children.Add(v);
                 Outcome o; Enum.TryParse(e.Outcome, out o);

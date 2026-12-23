@@ -1,6 +1,10 @@
 # Hallow Updates - roadmap
 
-## 1.4 (this version)
+## 1.4.1 (this version)
+- Updates that winget offers but that change nothing when tried (newest try: same versions, "doesn't apply" or "updated" yet still listed) move to a collapsed "Can't be updated from here" section with a reason and Try again; never ticked or counted; back by themselves when a version changes. `cantUpdateHere` in status.json
+- "Doesn't apply" is never counted or worded as updated / up to date (Results, History, tray)
+
+## 1.4
 - The kind of change on each row (Major update chip; minor update / small fix / new release in words), from the two version numbers
 - "What's new" under a row: the manifest's own release notes (same read-only `winget show` as 1.2), tidied and shortened
 - The total download of the ticked apps in the bottom bar (known sizes only, "+n not known")
@@ -40,5 +44,5 @@
 - Family pipe (counts only), status.json, theme.json light / dark + accent, crash reports, self-updater, `--snap`
 
 ## Next
-- Hallow Setup 1.26 and Hallow Hub 2.31 pick up 1.3's `startWithWindows` / restart / idle fields (Setup and Hub already list Updates); Hub could also show 1.4's `majorUpdates`
+- Hallow Setup 1.26 and Hallow Hub 2.31 pick up 1.3's `startWithWindows` / restart / idle fields (Setup and Hub already list Updates); Hub could also show 1.4's `majorUpdates` and 1.4.1's `cantUpdateHere`
 - Check the JSON reader against winget's real `upgrade --output json` once it ships, and adjust the key names if needed

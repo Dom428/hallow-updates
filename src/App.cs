@@ -26,14 +26,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Updates")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("Every app update in one place, using Windows' own app installer")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.4.1.0")]
+[assembly: AssemblyFileVersion("1.4.1.0")]
 
 namespace HallowUpdates
 {
     public static class Program
     {
-        public const string Version = "1.4";
+        public const string Version = "1.4.1";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -183,7 +183,29 @@ namespace HallowUpdates
                 return w.Concat(S.ShowHallowApps ? HallowItems : new List<Pkg>());
             }
         }
-        public List<Pkg> Updatable { get { return AllFound.Where(p => !S.IsIgnored(p)).ToList(); } }
+        public List<Pkg> Updatable { get { return AllFound.Where(p => !S.IsIgnored(p) && Settled(p) == null).ToList(); } }
+        // 1.4.1: "settled" - offered by winget, tried here, and nothing changed: the newest history entry for this app has the same
+        // From and To as the row now, and it said NotApplicable (doesn't apply to this copy) or Ok (yet the old version is still
+        // listed). Such rows leave the list (never ticked, never counted, never updated by themselves) and come back by themselves
+        // as soon as the offered or the installed version changes. OkRestart, failures, in use, declined... are not settled.
+        public static HistoryEntry SettledBy(Pkg p, HistoryStore h)
+        {
+            if (p == null || p.IsHallow || h == null || string.IsNullOrEmpty(p.Key)) return null;
+            var e = h.Newest(p.Key);   // newest first
+            if (e == null || (e.Outcome != Outcome.NotApplicable.ToString() && e.Outcome != Outcome.Ok.ToString())) return null;
+            if (!string.Equals(e.From ?? "", p.Version ?? "", StringComparison.OrdinalIgnoreCase) || !string.Equals(e.To ?? "", p.Available ?? "", StringComparison.OrdinalIgnoreCase)) return null;
+            return e;
+        }
+        public HistoryEntry Settled(Pkg p) { return SettledBy(p, History); }
+        public static string SettledReason(HistoryEntry e)
+        {
+            if (e == null) return null;
+            return e.Outcome == Outcome.NotApplicable.ToString()
+                ? "Windows' app installer offers this version but says it doesn't apply to the copy you have. Open the app itself - launchers like this usually update themselves."
+                : "It was updated, but Windows still lists the old version " + (e.From ?? "") + ". The app may keep its own record - open it to check.";
+        }
+        // not ignored, but settled (shown in the quiet "Can't be updated from here" section)
+        public List<Pkg> SettledNow { get { return AllFound.Where(p => !S.IsIgnored(p) && Settled(p) != null).ToList(); } }
         public List<Pkg> IgnoredNow { get { return AllFound.Where(p => S.IsIgnored(p)).ToList(); } }
         public static bool CanUpdate(Pkg p) { return p.IsHallow || !p.IdCut; }
         // "Update all": every updatable app except the ones winget keeps for explicit targeting
@@ -334,7 +356,8 @@ namespace HallowUpdates
         void AfterRun(UpdateQueue q)
         {
             // what was updated leaves the list; a fresh check later shows what's still out there
-            var done = new HashSet<string>(q.Items.Where(i => i.Result != null && i.Result.Good).Select(i => i.P.Key), StringComparer.OrdinalIgnoreCase);
+            // 1.4.1: a winget app whose installer "doesn't apply" stays listed (its history now settles it into "Can't be updated from here")
+            var done = new HashSet<string>(q.Items.Where(i => i.Result != null && (i.Result.Updated || (i.Result.Good && i.P.IsHallow))).Select(i => i.P.Key), StringComparer.OrdinalIgnoreCase);
             if (Last != null) Last.Items.RemoveAll(p => done.Contains(p.Key));
             HallowItems.RemoveAll(p => done.Contains(p.Key));
             // v1.2: updates that asked for a restart - remembered until Hallow Updates stops (a restart ends it too), reminded once in the tray
@@ -346,8 +369,22 @@ namespace HallowUpdates
                 if (TrayIcon != null && text != null) TrayIcon.Notify(text);
             }
             else if (TrayActive && (Win == null || !Win.IsVisible) && TrayIcon != null && q.Items.Count > 0)
-                TrayIcon.Notify(q.Ok + " of " + q.Items.Count + " updated" + (q.Bad > 0 ? " - " + q.Bad + " need a look." : ".") + (rs > 0 ? " Restart Windows to finish." : ""));
+                TrayIcon.Notify(RunSummary(q));
             Fire();
+        }
+
+        // 1.4.1: the tray's words after a run - "doesn't apply" is never counted as updated
+        public static string NotApplicableCount(int n) { return n + (n == 1 ? " wasn't" : " weren't") + " installed (the update doesn't apply to the copy on this PC)"; }
+        public static string RunSummary(UpdateQueue q)
+        {
+            var t = q.Ok + " of " + q.Items.Count + " updated";
+            var more = new List<string>();
+            if (q.Bad > 0) more.Add(q.Bad + " need" + (q.Bad == 1 ? "s" : "") + " a look");
+            if (q.NotApplicable > 0) more.Add(NotApplicableCount(q.NotApplicable));
+            if (more.Count > 0) t += " - " + string.Join(", ", more);
+            t += ".";
+            if (q.Items.Any(i => i.Result != null && i.Result.Outcome == Outcome.OkRestart)) t += " Restart Windows to finish.";
+            return t;
         }
 
         // ================================================================ v1.2: restart reminder
@@ -416,6 +453,7 @@ namespace HallowUpdates
             if (ran == 0) return null;
             var t = "While you were away: " + q.Ok + " of " + Fmt.Count(ran, "app") + " updated";
             if (q.Bad > 0) t += " - " + q.Bad + " need" + (q.Bad == 1 ? "s" : "") + " a look";
+            if (q.NotApplicable > 0) t += (q.Bad > 0 ? ", " : " - ") + NotApplicableCount(q.NotApplicable);
             var left = q.Items.Count(i => i.Result != null && i.Result.Outcome == Outcome.Skipped);
             if (left > 0) t += " (" + left + " left for later: " + q.StoppedBecause + ")";
             t += ".";
@@ -578,6 +616,7 @@ namespace HallowUpdates
                 { "idleUpdate", S.IdleUpdate }, { "updatingWhileIdle", Busy && q.Idle }, { "restartNeeded", RestartNeeded },
                 { "startWithWindows", StartsWithWindows },   // v1.3
                 { "majorUpdates", up.Count(p => Changes.Kind(p) == ChangeKind.Major) },   // v1.4: updates whose first version number changes (a count only)
+                { "cantUpdateHere", SettledNow.Count },   // 1.4.1: offered, tried, and nothing changed (not in updatesAvailable; a count only)
                 { "look", Look.IsLight ? "light" : "dark" }, { "lastCrash", Crash.Last().HasValue ? Family.Time(Crash.Last().Value) : null } });
         }
         public void WriteStatus(bool force)

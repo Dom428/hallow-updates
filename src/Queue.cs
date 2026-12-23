@@ -12,14 +12,17 @@ namespace HallowUpdates
     public class UpdateResult
     {
         public Outcome Outcome; public string Message; public int ExitCode; public Agreement Agreement;
-        public bool Good { get { return Outcome == Outcome.Ok || Outcome == Outcome.OkRestart || Outcome == Outcome.NotApplicable; } }
+        public bool Good { get { return Outcome == Outcome.Ok || Outcome == Outcome.OkRestart || Outcome == Outcome.NotApplicable; } }   // not a problem
+        // 1.4.1: really installed something. NotApplicable is not a problem, but nothing was updated - it never counts as "updated"
+        public bool Updated { get { return Outcome == Outcome.Ok || Outcome == Outcome.OkRestart; } }
+        public static bool IsUpdated(string outcome) { return outcome == "Ok" || outcome == "OkRestart"; }
         public string Label
         {
             get
             {
                 switch (Outcome)
                 {
-                    case Outcome.Ok: return "Updated"; case Outcome.OkRestart: return "Updated - restart"; case Outcome.NotApplicable: return "Up to date";
+                    case Outcome.Ok: return "Updated"; case Outcome.OkRestart: return "Updated - restart"; case Outcome.NotApplicable: return "Doesn't apply";
                     case Outcome.NeedsAdmin: return "Needs admin"; case Outcome.AdminDeclined: return "Admin declined"; case Outcome.InUse: return "App is open";
                     case Outcome.SourceAgreement: case Outcome.PackageAgreement: return "Needs your OK"; case Outcome.Pinned: return "Pinned";
                     case Outcome.Cancelled: return "Cancelled"; case Outcome.Skipped: return "Skipped"; default: return "Failed";
@@ -61,7 +64,8 @@ namespace HallowUpdates
             Items.AddRange(items); this.update = update; this.games = games;
         }
         public int Done { get { return Items.Count(i => i.State == "done"); } }
-        public int Ok { get { return Items.Count(i => i.Result != null && i.Result.Good); } }
+        public int Ok { get { return Items.Count(i => i.Result != null && i.Result.Updated); } }   // 1.4.1: updated only (was: anything not a problem)
+        public int NotApplicable { get { return Items.Count(i => i.Result != null && i.Result.Outcome == Outcome.NotApplicable); } }
         public int Bad { get { return Items.Count(i => i.Result != null && !i.Result.Good && i.Result.Outcome != Outcome.Skipped && i.Result.Outcome != Outcome.Cancelled); } }
         public int Left { get { return Items.Count(i => i.State != "done"); } }
         void Fire() { var h = Changed; if (h != null) try { h(); } catch { } }

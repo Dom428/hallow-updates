@@ -470,6 +470,8 @@ namespace HallowUpdates
         }
 
         // ---- what happened to one upgrade
+        // 1.4.1: never "up to date" - winget offered the version, then said it doesn't apply to this copy (nothing was installed)
+        public const string NotApplicableText = "Nothing was installed - the Windows app installer offers this version but says it doesn't apply to the copy on this PC. Apps like this often update themselves: open the app to check.";
         public static UpdateResult Classify(int exit, string text)
         {
             var lines = Lines(text);
@@ -482,7 +484,7 @@ namespace HallowUpdates
             if (exit == WingetCodes.RebootToFinish || exit == WingetCodes.RebootInitiated || (exit == 0 && says("Restart your PC to finish"))) { r.Outcome = Outcome.OkRestart; r.Message = "Updated - restart Windows to finish."; return r; }
             if (exit == 0) { r.Outcome = Outcome.Ok; r.Message = says("Successfully installed") ? "Updated." : r.Message ?? "Updated."; return r; }
             if (exit == WingetCodes.UpdateNotApplicable || exit == WingetCodes.NoApplicationsFound || says("No applicable upgrade found|No available upgrade found|No newer package versions"))
-            { r.Outcome = Outcome.NotApplicable; r.Message = "Nothing to update any more (already up to date, or the Windows app installer no longer offers it)."; return r; }
+            { r.Outcome = Outcome.NotApplicable; r.Message = NotApplicableText; return r; }
             if (exit == WingetCodes.Cancelled || says("operation was canceled by the user|The operation was cancelled by the user"))
             { r.Outcome = Outcome.AdminDeclined; r.Message = "Windows' admin prompt was declined, so it wasn't updated."; return r; }
             if (exit == WingetCodes.RequiresAdmin || exit == WingetCodes.AccessDenied || exit == WingetCodes.ElevationRequired || says("requires administrator|Access is denied|administrator privileges"))
