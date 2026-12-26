@@ -210,7 +210,7 @@ namespace HallowUpdates
             if (C.Queue != null) tabs.Children.Add(NavItem("progress", C.Busy ? "Updating" : "Last run", C.Busy ? (C.Queue.Done + "/" + C.Queue.Items.Count) : null));
             tabs.Children.Add(NavItem("history", "History", C.History.Entries.Count.ToString()));
             Grid.SetColumn(tabs, 1); g.Children.Add(tabs);
-            var gear = new ToggleButton { Content = "Settings", Tag = "icon", Style = Ui.St("Ghost"), Padding = new Thickness(9, 8, 9, 8), ToolTip = "Settings", IsChecked = Page == "settings", Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
+            var gear = new SwitchToggle { Content = "Settings", Tag = "icon", Style = Ui.St("Ghost"), Padding = new Thickness(9, 8, 9, 8), ToolTip = "Settings", IsChecked = Page == "settings", Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
             gear.Click += (s, e) => Go("settings");
             AutomationName(gear, "Settings");
             Grid.SetColumn(gear, 2); g.Children.Add(gear);
@@ -221,7 +221,7 @@ namespace HallowUpdates
             bool on = Page == page || (page == "updates" && Page == "progress" && C.Queue == null);
             var tb = new TextBlock(); tb.Inlines.Add(new System.Windows.Documents.Run(label));
             if (count != null) tb.Inlines.Add(new System.Windows.Documents.Run("  " + count) { FontWeight = FontWeights.Normal, Foreground = Ui.Res("Muted") });
-            var b = new ToggleButton { Content = tb, Style = Ui.St("Tab"), IsChecked = on };
+            var b = new SwitchToggle { Content = tb, Style = Ui.St("Tab"), IsChecked = on };
             b.Click += (s, e) => Go(page);
             AutomationName(b, label);
             return b;
@@ -340,7 +340,7 @@ namespace HallowUpdates
         UIElement SettledSection(List<Pkg> list, string count)
         {
             var sp = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-            var head = new ToggleButton { Style = Ui.St("Ghost"), IsChecked = SettledOpen, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(4, 4, 10, 4), Margin = new Thickness(-2, 0, 0, 4),
+            var head = new SwitchToggle { Style = Ui.St("Ghost"), IsChecked = SettledOpen, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(4, 4, 10, 4), Margin = new Thickness(-2, 0, 0, 4),
                 ToolTip = "Updates the Windows app installer keeps offering, but trying them here changed nothing. They come back to the list by themselves when the offered or the installed version changes." };
             var hc = new StackPanel { Orientation = Orientation.Horizontal };
             var chev = Ic(SettledOpen ? "chevron-down" : "chevron-right", 10, Ui.Res("Muted")); chev.Margin = new Thickness(0, 0, 8, 0); hc.Children.Add(chev);
@@ -380,7 +380,7 @@ namespace HallowUpdates
             foreach (var k in Changes.SortKeys)
             {
                 var key = k;
-                var b = new ToggleButton { Content = Changes.SortLabel(k), Style = Ui.St("Pill"), IsChecked = sortBy == k, FontSize = 12, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(2, 0, 0, 0),
+                var b = new SwitchToggle { Content = Changes.SortLabel(k), Style = Ui.St("Pill"), IsChecked = sortBy == k, FontSize = 12, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(2, 0, 0, 0),
                     ToolTip = k == "size" ? "Biggest download first (apps whose size isn't known go last)" : k == "change" ? "Major updates first, then minor ones, then small fixes" : "By name" };
                 b.Click += (s, e) => { C.S.SortBy = key; C.S.Save(); Rebuild(); };
                 AutomationName(b, "Sort by " + Changes.SortLabel(k));
@@ -459,7 +459,7 @@ namespace HallowUpdates
         {
             var g = RowGrid(); g.MinHeight = 42;
             bool can = Controller.CanUpdate(p) && !p.HallowNeedsWindow;
-            var cb = new CheckBox { Style = Ui.St("Tick"), IsChecked = can && Ticks.Contains(p.Key), IsEnabled = can && !C.Busy, VerticalAlignment = VerticalAlignment.Center };
+            var cb = new SwitchBox { Style = Ui.St("Tick"), IsChecked = can && Ticks.Contains(p.Key), IsEnabled = can && !C.Busy, VerticalAlignment = VerticalAlignment.Center };
             AutomationName(cb, "Update " + p.Name);
             cb.Click += (s, e) => { if (cb.IsChecked == true) Ticks.Add(p.Key); else Ticks.Remove(p.Key); Rebuild(); };
             g.Children.Add(cb);
@@ -479,7 +479,7 @@ namespace HallowUpdates
             if (!string.IsNullOrEmpty(p.ReleaseNotes))
             {
                 var key = p.Key;
-                var wn = new ToggleButton { Content = open ? "Hide what's new" : "What's new", Style = Ui.St("Ghost"), IsChecked = open, FontSize = 11.5, Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                var wn = new SwitchToggle { Content = open ? "Hide what's new" : "What's new", Style = Ui.St("Ghost"), IsChecked = open, FontSize = 11.5, Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
                     ToolTip = "What's new in " + p.Available + ", from the app's manifest" };
                 wn.Click += (s, e) => { if (Expanded.Contains(key)) Expanded.Remove(key); else Expanded.Add(key); Refresh(); };
                 AutomationName(wn, "What's new in " + p.Name);

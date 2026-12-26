@@ -26,14 +26,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Updates")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("Every app update in one place, using Windows' own app installer")]
-[assembly: AssemblyVersion("1.4.1.0")]
-[assembly: AssemblyFileVersion("1.4.1.0")]
+[assembly: AssemblyVersion("1.4.2.0")]
+[assembly: AssemblyFileVersion("1.4.2.0")]
 
 namespace HallowUpdates
 {
     public static class Program
     {
-        public const string Version = "1.4.1";
+        public const string Version = "1.4.2";
         [STAThread]
         public static int Main(string[] args)
         {

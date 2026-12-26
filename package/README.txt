@@ -1,5 +1,8 @@
 HALLOW UPDATES 1.4.1 - every app update in one place, using Windows' own winget
 
+WHAT'S NEW IN 1.4.2
+- Switches, tabs and option buttons work for screen readers and other accessibility tools (before, they only looked switched: nothing was saved).
+
 WHAT'S NEW IN 1.4.1
 - Fixed: updates that the Windows app installer keeps offering but that change nothing when tried ("doesn't apply to
   the copy you have", or "updated" while the old version is still listed) no longer come back ticked after every check.

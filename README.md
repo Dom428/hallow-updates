@@ -2,6 +2,10 @@
 
 Every app update in one place, using Windows' own **winget** (App Installer). It's part of the Hallow family: a normal window, with an optional tray mode, light and dark looks with the Hallow accent, the family pipe, `status.json` (counts only), crash reports that stay on this PC, and updates from GitHub that ask first.
 
+## What's new in 1.4.2
+
+- **Switches, tabs and option buttons work for screen readers and other accessibility tools** (before, they only looked switched: nothing was saved).
+
 ## What's new in 1.4.1
 
 - **Fixed: updates that keep coming back.** Some apps are offered by the Windows app installer, but trying them changes nothing:

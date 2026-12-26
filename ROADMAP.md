@@ -1,6 +1,9 @@
 # Hallow Updates - roadmap
 
-## 1.4.1 (this version)
+## 1.4.2 (this version)
+- Switches, tabs and option buttons work for screen readers and other accessibility tools (`Switches.cs`)
+
+## 1.4.1
 - Updates that winget offers but that change nothing when tried (newest try: same versions, "doesn't apply" or "updated" yet still listed) move to a collapsed "Can't be updated from here" section with a reason and Try again; never ticked or counted; back by themselves when a version changes. `cantUpdateHere` in status.json
 - "Doesn't apply" is never counted or worded as updated / up to date (Results, History, tray)
 
