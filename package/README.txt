@@ -1,4 +1,7 @@
-HALLOW UPDATES 1.4.1 - every app update in one place, using Windows' own winget
+HALLOW UPDATES 1.5 - every app update in one place, using Windows' own winget
+
+WHAT'S NEW IN 1.5
+- A new look: neutral black or clean white, rounder corners, the pages as icons in a slim bar on the left (hover for the name).
 
 WHAT'S NEW IN 1.4.2
 - Switches, tabs and option buttons work for screen readers and other accessibility tools (before, they only looked switched: nothing was saved).

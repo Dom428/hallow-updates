@@ -1,4 +1,4 @@
-// Hallow Updates - "--snap <folder>": every page drawn to PNGs in dark and light, at 1200 and 880 px wide, from a made-up PC (a fake
+// Hallow Updates - "--snap <folder>": every page drawn to PNGs in dark and light, at 1200 and 944 px wide, from a made-up PC (a fake
 // winget and a fake Hallow Setup - nothing is run, nothing is saved, no pipe).
 using System;
 using System.Collections.Generic;
@@ -17,7 +17,7 @@ namespace HallowUpdates
             {
                 Look.IsLight = light; Accent.Hex = Accent.Own; Program.LoadTheme(app);
                 var look = light ? "light" : "dark";
-                foreach (var wide in new[] { 1200, 880 })
+                foreach (var wide in new[] { 1200, 944 })
                 {
                     double h = wide == 1200 ? 780 : 680; var tag = look + "-" + wide;
                     Controller c; MainWindow w;
@@ -56,7 +56,7 @@ namespace HallowUpdates
                     Ask.SnapOver(w, new AskSpec { Title = "Close Hallow Updates?", Text = "Updates are still running. The app being updated right now finishes on its own; the rest are not started.", Go = "Close and stop the rest", Stay = "Keep updating", Tone = AskTone.Danger });
                     Save(w, dir, "dialog-close-" + tag, wide, h); Done(w);
                     Make(false, out c, out w); w.Go("settings");
-                    Ask.SnapOver(w, new AskSpec { Title = "Update Hallow Updates", Text = "Install Hallow Updates v1.4.2 now?\n\nIt downloads from Hallow's release page, checks the file, and reopens by itself.", Go = "Install now", Stay = "Not now" });
+                    Ask.SnapOver(w, new AskSpec { Title = "Update Hallow Updates", Text = "Install Hallow Updates v1.5 now?\n\nIt downloads from Hallow's release page, checks the file, and reopens by itself.", Go = "Install now", Stay = "Not now" });
                     Save(w, dir, "dialog-update-" + tag, wide, h); Done(w);
                     Make(false, out c, out w); w.Go("updates");
                     Ask.SnapOver(w, new AskSpec { Title = "Update Hallow Updates", Text = "Updates are still running - update Hallow Updates when they're done.", Go = "Close", Icon = "circle-info" });
@@ -65,7 +65,7 @@ namespace HallowUpdates
                     {
                         // tray mode (no window to sit on): the card on its own
                         var tw = new Window(); Ui.Prepare(tw);
-                        tw.Content = Ask.Build(new AskSpec { Title = "Update Hallow Updates", Text = "Install Hallow Updates v1.4.2 now?\n\nIt downloads from Hallow's release page, checks the file, and reopens by itself.", Go = "Install now", Stay = "Not now" }, false).Root;
+                        tw.Content = Ask.Build(new AskSpec { Title = "Update Hallow Updates", Text = "Install Hallow Updates v1.5 now?\n\nIt downloads from Hallow's release page, checks the file, and reopens by itself.", Go = "Install now", Stay = "Not now" }, false).Root;
                         Snap.Save(tw, Path.Combine(dir, "dialog-tray-" + look + ".png"), 492, 0); tw.Close();
                     }
                     // waiting for a game

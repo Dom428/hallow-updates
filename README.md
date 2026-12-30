@@ -2,6 +2,10 @@
 
 Every app update in one place, using Windows' own **winget** (App Installer). It's part of the Hallow family: a normal window, with an optional tray mode, light and dark looks with the Hallow accent, the family pipe, `status.json` (counts only), crash reports that stay on this PC, and updates from GitHub that ask first.
 
+## What's new in 1.5
+
+- **A new look**: neutral black or clean white, rounder corners, the pages as icons in a slim bar on the left (hover for the name). The number on the first icon is how many updates wait. Everything works as before.
+
 ## What's new in 1.4.2
 
 - **Switches, tabs and option buttons work for screen readers and other accessibility tools** (before, they only looked switched: nothing was saved).
@@ -177,7 +181,7 @@ When the installed winget lists `--output json` for `upgrade` in `winget upgrade
 HallowUpdates.exe                  the window (a second start brings the first one up)
 HallowUpdates.exe --tray           tray mode for this run: no window at start, daily check, one quiet notification
 HallowUpdates.exe --cmd <line>     a pipe command; prints the reply (exit 0 ok, 1 error, 2 not running)
-HallowUpdates.exe --snap <folder>  developer PNGs of every page, dark and light, 1200 / 880 px, from a made-up PC
+HallowUpdates.exe --snap <folder>  developer PNGs of every page, dark and light, 1200 / 944 px, from a made-up PC
 ```
 
 The pipe is `\\.\pipe\HallowFamily.Updates.<user>`. Only this Windows user can open it, and never over the network. It returns counts and states only, never an app name, id, version or path.

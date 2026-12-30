@@ -500,6 +500,16 @@ namespace HallowUpdates.Tests
             Ok(true, "every page builds (dark)");
             Look.IsLight = true; Program.LoadTheme(Application.Current); foreach (var page in new[] { "updates", "history", "settings", "progress" }) w.Go(page); Look.IsLight = false; Program.LoadTheme(Application.Current);
             Ok(true, "every page builds (light)");
+            // 1.5: every page has an icon in the bar on the left, and they all show at the smallest window
+            w.Go("history"); var bar = w.RailButtons().ToList(); double last = 0, room = 0;
+            Ok(bar.Select(b => (string)b.Content).SequenceEqual(new[] { "Updates", "Last run", "History", "Settings" }) && bar.All(b => b.Icon != null && (b.ToolTip as string ?? "").StartsWith((string)b.Content) && System.Windows.Automation.AutomationProperties.GetName(b) == (string)b.Content), "rail: an icon, a tooltip and a name for every page");
+            Ok((string)bar.Single(b => b.IsChecked == true).Content == "History" && bar[0].Badge == RailButton.Count(c.Updatable.Count) && bar[2].Badge == "", "rail: the open page is selected; Updates shows how many wait, History has no count");
+            Snap.Save(w, Path.Combine(Dir, "rail.png"), w.MinWidth, w.MinHeight - 40, v =>
+            {
+                var rail = (Rail)((System.Windows.Controls.DockPanel)((System.Windows.Controls.Border)v).Child).Children[0]; rail.Fit(); rail.UpdateLayout();
+                var p = rail.Pages.Children.OfType<RailButton>().Last(); last = p.TranslatePoint(new Point(0, p.ActualHeight), rail).Y; room = rail.End.TranslatePoint(new Point(0, 0), rail).Y;
+            });
+            Ok(last > 150 && last <= room, "rail: all pages fit at the smallest window (" + Math.Round(last) + " of " + Math.Round(room) + ")");
             w.ClosingForQuit = true; w.Close();
         }
 
@@ -991,7 +1001,7 @@ namespace HallowUpdates.Tests
             w.ClosingForQuit = true; w.Close();
             foreach (var n in new[] { "StoreLogo.scale-100.png", "StoreLogo.scale-200.png", "StoreLogo.scale-200_contrast-black.png" }) File.Delete(Path.Combine(pkg, "Assets", n));
             Directory.Delete(Path.Combine(pkg, "Assets")); Directory.Delete(pkg);
-            Ok(Program.Version == "1.4.2" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.2.0", "version 1.4.2 (1.4.2.0)");
+            Ok(Program.Version == "1.5" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.0.0", "version 1.5 (1.5.0.0)");
         }
     }
 }

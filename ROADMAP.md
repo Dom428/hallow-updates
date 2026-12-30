@@ -1,6 +1,9 @@
 # Hallow Updates - roadmap
 
-## 1.4.2 (this version)
+## 1.5 (this version)
+- A new look (Graphite): neutral black or clean white, rounder corners, the pages as icons in a slim bar on the left (`Rail.cs`)
+
+## 1.4.2
 - Switches, tabs and option buttons work for screen readers and other accessibility tools (`Switches.cs`)
 
 ## 1.4.1

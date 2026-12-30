@@ -34,7 +34,7 @@ namespace HallowUpdates
         public readonly HashSet<string> Ticks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public readonly HashSet<string> AgreementOpen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         bool ticksDefaulted;
-        ScrollViewer listScroll; double keepScroll;
+        Rail rail; ScrollViewer listScroll; double keepScroll;
         readonly DispatcherTimer soon;
         // v1.4: search the list (the same box across rebuilds, so typing keeps its focus), rows whose "What's new" is open
         public readonly TextBox SearchBox;
@@ -44,7 +44,7 @@ namespace HallowUpdates
 
         public MainWindow(Controller c)
         {
-            C = c; Title = "Hallow Updates"; Width = 1200; Height = 780; MinWidth = 860; MinHeight = 560;
+            C = c; Title = "Hallow Updates"; Width = 1200; Height = 780; MinWidth = 924; MinHeight = 560;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             soon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) }; soon.Tick += (s, e) => { soon.Stop(); Refresh(); };
             SearchBox = new TextBox { Style = Ui.St("Search"), VerticalContentAlignment = VerticalAlignment.Center };
@@ -84,15 +84,16 @@ namespace HallowUpdates
 
         public void Rebuild()
         {
+            var barFocus = rail == null ? null : RailButtons().Where(b => b.IsKeyboardFocused).Select(b => (string)b.Tag).FirstOrDefault();
             bool searching = SearchBox.IsKeyboardFocusWithin;
             var old = SearchBox.Parent as Panel; if (old != null) old.Children.Remove(SearchBox);
             SearchBox.Style = Ui.St("Search");   // the look may have changed
             Ui.Prepare(this);
             // first list: everything that can go with "Update all" starts ticked
             if (!ticksDefaulted && C.Last != null && !C.Checking) { ticksDefaulted = true; foreach (var p in C.AllForUpdateAll) Ticks.Add(p.Key); }
-            // v1.1: text tabs along the top (settings behind the gear), a slim status bar at the bottom
+            // 1.5 (Graphite): the pages are icons in a bar on the left (Rail.cs), Settings at its bottom; a slim status bar
             var right = new DockPanel { LastChildFill = true };
-            var top = Nav(); DockPanel.SetDock(top, Dock.Top); right.Children.Add(top);
+            rail = Nav(); DockPanel.SetDock(rail, Dock.Left); right.Children.Add(rail);
             var bar = StatusBar(); DockPanel.SetDock(bar, Dock.Bottom); right.Children.Add(bar);
             if (!string.IsNullOrEmpty(C.Message)) { var m = MessageBar(C.Message, () => C.Say(null), C.CanUndoIgnore ? (Action)(() => C.UndoIgnore()) : null); DockPanel.SetDock(m, Dock.Top); right.Children.Add(m); }
             UIElement body;
@@ -108,6 +109,7 @@ namespace HallowUpdates
             if (listScroll != null && keepScroll > 0) { var k = keepScroll; listScroll.Loaded += (s, e) => listScroll.ScrollToVerticalOffset(k); listScroll.ScrollToVerticalOffset(k); }
             keepScroll = 0;
             if (searching && SearchBox.Parent != null) Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => SearchBox.Focus()));
+            if (barFocus != null) { var open = RailButtons().FirstOrDefault(b => (string)b.Tag == barFocus); if (open != null) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (open.IsVisible) open.Focus(); })); }   // 1.5: the keyboard stays in the bar
         }
 
         // ================================================================ parts
@@ -123,7 +125,7 @@ namespace HallowUpdates
             if (undo != null) { var u = Ui.Ghost("Undo", "Undo (Ctrl+Z)", undo); u.Padding = new Thickness(10, 4, 10, 4); u.Margin = new Thickness(8, 0, 4, 0); u.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(u, Dock.Right); g.Children.Add(u); }
             var ic = Ic("circle-info", 15, Accent.Brush); ic.Margin = new Thickness(0, 0, 10, 0); DockPanel.SetDock(ic, Dock.Left); g.Children.Add(ic);
             var tb = Wrap(text, "Text"); tb.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(tb);
-            return new Border { Child = g, Background = Ui.Res("Panel"), Padding = new Thickness(24, 8, 16, 8) };
+            return new Border { Child = g, Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(14), Padding = new Thickness(16, 8, 8, 8), Margin = new Thickness(24, 14, 24, 0) };
         }
         UIElement Header(string title, string sub, params UIElement[] right)
         {
@@ -140,15 +142,15 @@ namespace HallowUpdates
         static Border Chip(string text, string fg, string bgHex, byte alpha)
         {
             var c = Pal.C(bgHex);
-            return new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 2, 8, 3), Background = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B)), VerticalAlignment = VerticalAlignment.Center,
+            return new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(8, 2, 8, 3), Background = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B)), VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock { Text = text, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Pal.B(fg) } };
         }
         static Border OutcomeChip(UpdateResult r)
         {
-            if (r == null) return Chip("Queued", "#8F88A0", "#8F88A0", 0x22);
-            if (r.Outcome == Outcome.NotApplicable) return Chip(r.Label, "#8F88A0", "#8F88A0", 0x22);   // 1.4.1: nothing was installed - not green
+            if (r == null) return Chip("Queued", "#8F959F", "#8F959F", 0x22);
+            if (r.Outcome == Outcome.NotApplicable) return Chip(r.Label, "#8F959F", "#8F959F", 0x22);   // 1.4.1: nothing was installed - not green
             if (r.Good) return Chip(r.Label, "#6ED28C", "#6ED28C", 0x26);
-            if (r.Outcome == Outcome.Cancelled || r.Outcome == Outcome.Skipped) return Chip(r.Label, "#8F88A0", "#8F88A0", 0x22);
+            if (r.Outcome == Outcome.Cancelled || r.Outcome == Outcome.Skipped) return Chip(r.Label, "#8F959F", "#8F959F", 0x22);
             if (r.Outcome == Outcome.Failed) return Chip(r.Label, "#E05A64", "#E05A64", 0x30);
             return Chip(r.Label, "#FFB060", "#E0A030", 0x26);
         }
@@ -157,7 +159,7 @@ namespace HallowUpdates
             var dp = new DockPanel();
             var ic = Ic(icon, 15, Pal.B(iconHex)); ic.VerticalAlignment = VerticalAlignment.Top; ic.Margin = new Thickness(0, 2, 12, 0); DockPanel.SetDock(ic, Dock.Left); dp.Children.Add(ic);
             dp.Children.Add(content);
-            return new Border { Child = dp, Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 12, 16, 14), Margin = new Thickness(0, 0, 0, 12) };
+            return new Border { Child = dp, Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(16), Padding = new Thickness(16, 12, 16, 14), Margin = new Thickness(0, 0, 0, 12) };
         }
         ScrollViewer Scroller(UIElement child) { var sv = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = child, Focusable = false }; listScroll = sv; return sv; }
         FrameworkElement Tile(Pkg p, double size)
@@ -194,42 +196,29 @@ namespace HallowUpdates
         }
 
         // ================================================================ navigation
-        // v1.1: the top bar - the app's name, text tabs (accent underline on the open page), the settings gear on the right
-        UIElement Nav()
+        // 1.5: the bar on the left - the updates waiting as a small count on the icon, how many are left while updating
+        Rail Nav()
         {
-            var g = new Grid { Height = 52 };
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
-            brand.Children.Add(new Image { Source = Program.AppIcon(), Width = 22, Height = 22, Margin = new Thickness(0, 0, 9, 0) });
-            brand.Children.Add(T("Hallow Updates", 14, "Text", FontWeights.SemiBold));
-            g.Children.Add(brand);
-            var tabs = new StackPanel { Orientation = Orientation.Horizontal, ClipToBounds = true };
-            tabs.Children.Add(NavItem("updates", "Updates", C.Last == null && !C.HallowChecked ? null : C.Updatable.Count.ToString()));
-            if (C.Queue != null) tabs.Children.Add(NavItem("progress", C.Busy ? "Updating" : "Last run", C.Busy ? (C.Queue.Done + "/" + C.Queue.Items.Count) : null));
-            tabs.Children.Add(NavItem("history", "History", C.History.Entries.Count.ToString()));
-            Grid.SetColumn(tabs, 1); g.Children.Add(tabs);
-            var gear = new SwitchToggle { Content = "Settings", Tag = "icon", Style = Ui.St("Ghost"), Padding = new Thickness(9, 8, 9, 8), ToolTip = "Settings", IsChecked = Page == "settings", Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
-            gear.Click += (s, e) => Go("settings");
-            AutomationName(gear, "Settings");
-            Grid.SetColumn(gear, 2); g.Children.Add(gear);
-            return new Border { Background = Ui.Res("Bg"), Child = g };
+            var r = new Rail(Program.AppIcon(), "Hallow Updates " + Program.Version);
+            int n = C.Last == null && !C.HallowChecked ? 0 : C.Updatable.Count;
+            r.Pages.Children.Add(NavItem("updates", "Updates", "download", RailButton.Count(n), n > 0 ? n + " available" : null));
+            if (C.Queue != null) r.Pages.Children.Add(NavItem("progress", C.Busy ? "Updating" : "Last run", C.Busy ? "hourglass-half" : "square-check", C.Busy ? RailButton.Count(C.Queue.Items.Count - C.Queue.Done) : "", C.Busy ? C.Queue.Done + " of " + C.Queue.Items.Count + " done" : null));
+            r.Pages.Children.Add(NavItem("history", "History", "clock-rotate-left", "", C.History.Entries.Count > 0 ? C.History.Entries.Count.ToString() : null));
+            r.End.Children.Add(NavItem("settings", "Settings", "gear", "", null));
+            return r;
         }
-        UIElement NavItem(string page, string label, string count)
+        RailButton NavItem(string page, string label, string icon, string badge, string about)
         {
             bool on = Page == page || (page == "updates" && Page == "progress" && C.Queue == null);
-            var tb = new TextBlock(); tb.Inlines.Add(new System.Windows.Documents.Run(label));
-            if (count != null) tb.Inlines.Add(new System.Windows.Documents.Run("  " + count) { FontWeight = FontWeights.Normal, Foreground = Ui.Res("Muted") });
-            var b = new SwitchToggle { Content = tb, Style = Ui.St("Tab"), IsChecked = on };
-            b.Click += (s, e) => Go(page);
-            AutomationName(b, label);
+            var b = new RailButton(label, icon, about == null ? label : label + "  ·  " + about) { IsChecked = on, Badge = badge, Tag = page };
+            b.Click += (s, e) => { b.IsChecked = true; Go(page); };
             return b;
         }
+        public IEnumerable<RailButton> RailButtons() { return rail.Pages.Children.OfType<RailButton>().Concat(rail.End.Children.OfType<RailButton>()); }
         // v1.1: the slim status bar (was the sidebar's foot): a running game, the last check, winget's version, this version
         UIElement StatusBar()
         {
-            var dp = new DockPanel { Margin = new Thickness(20, 0, 20, 0) };
+            var dp = new DockPanel { Margin = new Thickness(24, 0, 24, 0) };
             var v = Muted("v" + Program.Version + (C.TrayActive ? "  ·  tray mode" : "")); v.FontSize = 11; DockPanel.SetDock(v, Dock.Right); dp.Children.Add(v);
             var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             if (C.GameNow)
@@ -243,7 +232,7 @@ namespace HallowUpdates
             if (!string.IsNullOrEmpty(C.WingetVersion)) bits.Add("App installer " + C.WingetVersion);
             var r = Muted(string.Join("  ·  ", bits)); r.FontSize = 11; left.Children.Add(r);
             dp.Children.Add(left);
-            return new Border { Background = Ui.Res("Panel"), Height = 28, Child = dp };
+            return new Border { Height = 32, Child = dp };
         }
 
         // ================================================================ Updates
@@ -294,7 +283,7 @@ namespace HallowUpdates
             else sub = Fmt.Count(all.Count, "update") + " available - " + string.Join(", ", new[] { winget.Count(p => !p.IsStore) > 0 ? winget.Count(p => !p.IsStore) + " from the app installer" : null, winget.Count(p => p.IsStore) > 0 ? winget.Count(p => p.IsStore) + " from the Microsoft Store" : null, hallow.Count > 0 ? hallow.Count + " Hallow" : null }.Where(x => x != null)) + ". One app at a time, never during a game.";
             var check = Ui.Ghost(C.Checking ? "Checking..." : "Check again", "Ask the Windows app installer again (F5) - read only", () => C.Check(false, null)); check.IsEnabled = !C.Checking && !C.Busy;
             sp.Children.Add(Header("Updates", sub, check));
-            if (C.Busy) sp.Children.Add(Notice("spinner", "#A98BE0", WithButton(Wrap("Updates are being installed (" + C.Queue.Done + " of " + C.Queue.Items.Count + " done).", "Text"), Ui.Ghost("Show progress", null, () => Go("progress"))), null));
+            if (C.Busy) sp.Children.Add(Notice("spinner", Accent.TextHex, WithButton(Wrap("Updates are being installed (" + C.Queue.Done + " of " + C.Queue.Items.Count + " done).", "Text"), Ui.Ghost("Show progress", null, () => Go("progress"))), null));
             // v1.2: updates that asked for a restart (Hallow Updates never restarts Windows itself)
             if (C.RestartNeeded > 0 && !C.RestartHidden && !C.Busy)
                 sp.Children.Add(Notice("rotate-left", "#FFB060", WithButton(Wrap(Controller.RestartText(C.RestartNeeded) + " Hallow Updates never restarts it for you" + (C.TrayActive ? " - the tray reminds you once later." : "."), "Text"), Ui.Ghost("Not now", null, () => { C.RestartHidden = true; Rebuild(); })), null));
@@ -321,7 +310,7 @@ namespace HallowUpdates
             {
                 var none = Wrap("No update matches \"" + q + "\". The search looks at app names, ids and where they come from.", "Muted");
                 var clear = Ui.Ghost("Clear search", "Esc", () => { Query = ""; Rebuild(); });
-                sp.Children.Add(Notice("magnifying-glass", "#8F88A0", WithButton(none, clear), null));
+                sp.Children.Add(Notice("magnifying-glass", "#8F959F", WithButton(none, clear), null));
             }
             if (all.Count == 0 && settled.Count == 0 && C.Last != null && !C.WingetMissing && C.Last.Error == null && !C.Checking)
                 sp.Children.Add(Notice("circle-check", "#6ED28C", Wrap("Nothing to update. Hallow Updates looks again whenever you open it" + (C.TrayActive ? ", and once a day in the tray." : "."), "Text"), null));
@@ -369,7 +358,7 @@ namespace HallowUpdates
             again.Padding = new Thickness(10, 4, 10, 4); again.HorizontalAlignment = HorizontalAlignment.Right; again.VerticalAlignment = VerticalAlignment.Center; again.IsEnabled = !C.Busy && !C.Checking && Controller.CanUpdate(p);
             AutomationName(again, "Try " + p.Name + " again");
             Grid.SetColumn(again, 4); g.Children.Add(again);
-            return new Border { Child = g, Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 5), Opacity = 0.92 };
+            return new Border { Child = g, Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 5), Opacity = 0.92 };
         }
         // v1.4: the search box (Ctrl+F, Esc clears) and the sort order (Name / Download size / Biggest change, remembered)
         UIElement ListTools(string sortBy)
@@ -447,7 +436,7 @@ namespace HallowUpdates
             b.Children.Add(acc);
             var nn = Ui.Ghost("Not now", null, () => { C.AgreementHidden = true; Rebuild(); }); nn.Margin = new Thickness(8, 0, 0, 0); b.Children.Add(nn);
             sp.Children.Add(b);
-            return Notice("file-lines", "#A98BE0", sp, "#A98BE0");
+            return Notice("file-lines", Accent.TextHex, sp, null);
         }
         static Grid RowGrid()
         {
@@ -468,8 +457,8 @@ namespace HallowUpdates
             var nt = new DockPanel { HorizontalAlignment = HorizontalAlignment.Left };   // chips sit right after the name; a long name gives way
             var chips = new StackPanel { Orientation = Orientation.Horizontal };
             Action<Border> chip = ch => { ch.Margin = new Thickness(8, 0, 0, 0); chips.Children.Add(ch); };
-            if (p.IsStore) chip(Chip("Store", "#A98BE0", "#A98BE0", 0x26));
-            if (p.Section == Section.Explicit) { var ch = Chip("Explicit", "#8F88A0", "#8F88A0", 0x22); ch.ToolTip = "The Windows app installer leaves this out of a full upgrade; it updates only when ticked"; chip(ch); }
+            if (p.IsStore) chip(Chip("Store", "#8F959F", "#8F959F", 0x22));
+            if (p.Section == Section.Explicit) { var ch = Chip("Explicit", "#8F959F", "#8F959F", 0x22); ch.ToolTip = "The Windows app installer leaves this out of a full upgrade; it updates only when ticked"; chip(ch); }
             if (p.UnknownVersion) chip(Chip("Unknown version", "#FFB060", "#E0A030", 0x26));
             // v1.4: what kind of change - a quiet chip only for major ones (the first number changes), words on the second line otherwise
             var kind = Changes.Kind(p);
@@ -509,7 +498,7 @@ namespace HallowUpdates
             Grid.SetColumn(acts, 4); g.Children.Add(acts);
             UIElement body = g;
             if (open && !string.IsNullOrEmpty(p.ReleaseNotes)) { var st = new StackPanel(); st.Children.Add(g); st.Children.Add(NotesPanel(p)); body = st; }
-            return new Border { Child = body, Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 5) };
+            return new Border { Child = body, Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 5) };
         }
         UIElement NotesPanel(Pkg p)
         {
@@ -565,11 +554,11 @@ namespace HallowUpdates
             var g = new Grid { MinHeight = 40 };   // like RowGrid, but the last column fits the result chip ("Admin declined", "Needs your OK")
             foreach (var cw in new[] { 30.0, 42, -1, 220, -2 }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = cw == -1 ? new GridLength(1, GridUnitType.Star) : cw == -2 ? GridLength.Auto : new GridLength(cw), MinWidth = cw == -2 ? 80 : 0 });
             string icon, hex;
-            if (r != null && r.Outcome == Outcome.NotApplicable) { icon = "circle-info"; hex = "#8F88A0"; }
-            else if (r != null) { icon = r.Good ? "circle-check" : r.Outcome == Outcome.Cancelled ? "ban" : r.Outcome == Outcome.PackageAgreement || r.Outcome == Outcome.SourceAgreement ? "file-lines" : r.Outcome == Outcome.Failed ? "circle-xmark" : "triangle-exclamation"; hex = r.Good ? "#6ED28C" : r.Outcome == Outcome.Cancelled ? "#8F88A0" : r.Outcome == Outcome.Failed ? "#E05A64" : "#FFB060"; }
-            else if (it.State == "running") { icon = "spinner"; hex = "#A98BE0"; }
+            if (r != null && r.Outcome == Outcome.NotApplicable) { icon = "circle-info"; hex = "#8F959F"; }
+            else if (r != null) { icon = r.Good ? "circle-check" : r.Outcome == Outcome.Cancelled ? "ban" : r.Outcome == Outcome.PackageAgreement || r.Outcome == Outcome.SourceAgreement ? "file-lines" : r.Outcome == Outcome.Failed ? "circle-xmark" : "triangle-exclamation"; hex = r.Good ? "#6ED28C" : r.Outcome == Outcome.Cancelled ? "#8F959F" : r.Outcome == Outcome.Failed ? "#E05A64" : "#FFB060"; }
+            else if (it.State == "running") { icon = "spinner"; hex = Accent.TextHex; }
             else if (it.State == "waiting") { icon = "gamepad"; hex = "#FFB060"; }
-            else { icon = "hourglass-half"; hex = "#8F88A0"; }
+            else { icon = "hourglass-half"; hex = "#8F959F"; }
             var ic = Ic(icon, 15, Pal.B(hex)); ic.HorizontalAlignment = HorizontalAlignment.Left; g.Children.Add(ic);
             var tile = Tile(p, 28); Grid.SetColumn(tile, 1); g.Children.Add(tile);
             var name = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
@@ -578,7 +567,7 @@ namespace HallowUpdates
             if (!string.IsNullOrEmpty(line2)) { var l2 = Wrap(line2, "Muted"); l2.FontSize = 11.5; l2.Margin = new Thickness(0, 1, 0, 0); if (r != null && !r.Good && r.Outcome != Outcome.Cancelled) l2.Foreground = Ui.Res("Text"); name.Children.Add(l2); }
             Grid.SetColumn(name, 2); g.Children.Add(name);
             var v = VersionText(p); v.Margin = new Thickness(0, 0, 12, 0); Grid.SetColumn(v, 3); g.Children.Add(v);
-            var chip = it.State == "running" ? Chip("Updating", "#A98BE0", "#A98BE0", 0x26) : it.State == "waiting" ? Chip("Waiting", "#FFB060", "#E0A030", 0x26) : OutcomeChip(r);
+            var chip = it.State == "running" ? Chip("Updating", Accent.TextHex, Accent.Hex, 0x26) : it.State == "waiting" ? Chip("Waiting", "#FFB060", "#E0A030", 0x26) : OutcomeChip(r);
             chip.HorizontalAlignment = HorizontalAlignment.Right; Grid.SetColumn(chip, 4); g.Children.Add(chip);
             outer.Children.Add(g);
             if (r != null && !C.Busy)
@@ -606,7 +595,7 @@ namespace HallowUpdates
                     outer.Children.Add(again);
                 }
             }
-            return new Border { Child = outer, Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 7, 10, 7), Margin = new Thickness(0, 0, 0, 5),
+            return new Border { Child = outer, Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 7, 10, 7), Margin = new Thickness(0, 0, 0, 5),
                 BorderBrush = it.State == "running" ? Ui.Res("SelLine") : Brushes.Transparent, BorderThickness = new Thickness(1) };
         }
 
@@ -639,7 +628,7 @@ namespace HallowUpdates
                 var v = VersionText(new Pkg { Version = e.From, Available = e.To }); v.Margin = new Thickness(0, 0, 12, 0); Grid.SetColumn(v, 2); g.Children.Add(v);
                 Outcome o; Enum.TryParse(e.Outcome, out o);
                 var chip = OutcomeChip(new UpdateResult { Outcome = o }); chip.HorizontalAlignment = HorizontalAlignment.Right; Grid.SetColumn(chip, 3); g.Children.Add(chip);
-                sp.Children.Add(new Border { Child = g, Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, 0, 0, 5) });
+                sp.Children.Add(new Border { Child = g, Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, 0, 0, 5) });
             }
             return Scroller(sp);
         }
